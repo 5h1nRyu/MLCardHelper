@@ -10,6 +10,9 @@
     : "";
   const panels = new Map();
   const filterByDesk = [false, false];
+  const wideLayout = window.matchMedia("(min-width: 650px)");
+  const sidebar = element("aside", "mlch-sidebar");
+  sidebar.setAttribute("aria-label", "选卡助手");
   let hiddenCards = new Set();
   let match = null;
   let lastRequest = 0;
@@ -185,18 +188,31 @@
     return { wrapper, input };
   }
 
-  function createPanel(table, anchor) {
+  function createPanel(table) {
     const root = element("section", "mlch-panel");
+    const desk = deskOf(table);
+    const heading = element("h2", "mlch-desk", desk === 0 ? "A 桌" : "B 桌");
     const button = element("button", "mlch-fill", "按积分一键填入");
     button.type = "button";
     const overwrite = checkbox("覆盖已有选择");
+    const filter = checkbox("只显示参赛选手的可用卡");
+    const filterSlot = element("div", "mlch-filter-slot");
+    const filterBlock = element("div", "mlch-filter");
+    const filterStatus = element("div", "mlch-status");
+    filterBlock.append(filter.wrapper, filterStatus);
+    filterSlot.append(filterBlock);
     const status = element("div", "mlch-status");
     const result = element("div", "mlch-result");
-    const panel = { root, button, overwrite: overwrite.input, status, result };
+    const panel = {
+      root, button, overwrite: overwrite.input, filter: filter.input, filterSlot, filterBlock, filterStatus, status, result
+    };
     result.setAttribute("role", "status");
     button.addEventListener("click", () => fill(table, overwrite.input.checked, panel));
-    root.append(button, overwrite.wrapper, status, result);
-    anchor.after(root);
+    filter.input.addEventListener("change", () => {
+      filterByDesk[desk] = filter.input.checked;
+      queueRefresh();
+    });
+    root.append(heading, button, overwrite.wrapper, filterSlot, status, result);
     return panel;
   }
 
@@ -214,34 +230,26 @@
     const info = modal?.props.informationCommon;
     const modalRoot = document.querySelector(".e2e--mvp-select-modal");
     const table = info && view.tables.find(item => item.props.gamble.id === info.gamble?.id);
+    const classes = classesOf(view.page);
+    const nativeEligibility = modal?.setupState.isUnselectable;
+    const modalReady = Boolean(classes?.Person?.store) && typeof nativeEligibility === "function";
     const nextHidden = new Set();
-    if (table && modalRoot) {
-      const desk = deskOf(table);
-      const data = officialTable(table);
-      let bar = modalRoot.querySelector(":scope > .mlch-filter");
-      if (!bar) {
-        bar = element("div", "mlch-filter");
-        const option = checkbox("只显示参赛选手的可用卡");
-        option.input.addEventListener("change", () => {
-          filterByDesk[desk] = option.input.checked;
-          queueRefresh();
-        });
-        bar.append(option.wrapper, element("div", "mlch-filter-status"));
-        modalRoot.prepend(bar);
-      }
-      const option = bar.querySelector("input");
-      const classes = classesOf(view.page);
-      const lineup = new Set(data?.lineup?.map(player => nameKey(player.name)));
-      const nativeEligibility = modal.setupState.isUnselectable;
-      const canFilter = lineup.size === 4 && Boolean(classes?.Person?.store) &&
-        typeof nativeEligibility === "function";
-      option.disabled = !canFilter;
-      option.checked = canFilter && filterByDesk[desk];
-      const filterStatus = !data?.lineup?.length
-        ? (waiting && !match ? "正在读取 M.LEAGUE 官网…" : "阵容读取失败")
-        : canFilter ? "" : "ORICAL 卡库仍在加载。";
-      setText(bar.querySelector(".mlch-filter-status"), filterStatus);
-      if (option.checked) {
+    for (const [candidate, panel] of panels) {
+      const active = candidate === table && modalRoot;
+      const inline = active && !wideLayout.matches;
+      const parent = inline ? modalRoot : panel.filterSlot;
+      if (panel.filterBlock.parentNode !== parent) parent.prepend(panel.filterBlock);
+      const hasLineup = officialTable(candidate)?.lineup?.length === 4;
+      panel.filter.disabled = !hasLineup || Boolean(active && !modalReady);
+      panel.filter.checked = hasLineup && filterByDesk[deskOf(candidate)];
+      let message = "";
+      if (inline && !hasLineup) message = waiting && !match ? "正在读取 M.LEAGUE 官网…" : "阵容读取失败";
+      else if (active && hasLineup && !modalReady) message = "ORICAL 卡库仍在加载。";
+      setText(panel.filterStatus, message);
+    }
+    if (modalReady && modalRoot && panels.get(table)?.filter.checked) {
+      const lineup = new Set(officialTable(table).lineup.map(player => nameKey(player.name)));
+      if (lineup.size === 4) {
         visit(modal.subTree, instance => {
           const props = instance.props;
           const node = instance.vnode.el;
@@ -262,15 +270,30 @@
     hiddenCards = nextHidden;
   }
 
+  function removePanel(panel) {
+    panel.filterBlock.remove();
+    panel.root.remove();
+  }
+
+  function placeControls(node, anchor) {
+    if (wideLayout.matches) {
+      if (!sidebar.isConnected) document.body.append(sidebar);
+      if (node.parentNode !== sidebar) sidebar.append(node);
+    } else if (anchor.nextElementSibling !== node) {
+      anchor.after(node);
+    }
+  }
+
   function setText(element, value) {
     if (element.textContent !== value) element.textContent = value;
   }
 
   function refresh() {
     if (!route.test(location.pathname)) {
-      for (const panel of panels.values()) panel.root.remove();
+      for (const panel of panels.values()) removePanel(panel);
       panels.clear();
       routeNotice?.remove();
+      sidebar.remove();
       filterModal({ modal: null });
       return;
     }
@@ -284,14 +307,15 @@
 
     const view = predictionView();
     for (const [table, panel] of panels) {
-      if (view.tables.includes(table) && panel.root.isConnected) continue;
-      panel.root.remove();
+      if (view.tables.includes(table) && table.vnode.el?.isConnected) continue;
+      removePanel(panel);
       panels.delete(table);
     }
     for (const table of view.tables) {
       const anchor = table.vnode.el;
       if (!(anchor instanceof HTMLElement) || !anchor.isConnected) continue;
-      const panel = panels.get(table) ?? createPanel(table, anchor);
+      const panel = panels.get(table) ?? createPanel(table);
+      placeControls(panel.root, anchor);
       panels.set(table, panel);
       const data = officialTable(table);
       panel.button.disabled = busy || table.props.isReadonly || !data?.rankingReady;
@@ -302,8 +326,8 @@
     if (!view.tables.length && message) {
       if (!routeNotice?.isConnected) {
         routeNotice = element("div", "mlch-panel mlch-status");
-        message.after(routeNotice);
       }
+      placeControls(routeNotice, message);
       if (match?.tables?.some(table => table.lineup.length)) {
         setText(routeNotice, "等待 ORICAL 显示预测桌。");
       } else {
@@ -311,6 +335,7 @@
       }
     } else routeNotice?.remove();
     filterModal(view);
+    if (!sidebar.firstElementChild) sidebar.remove();
   }
 
   function queueRefresh() {
@@ -332,6 +357,7 @@
     queueRefresh();
   });
   new MutationObserver(queueRefresh).observe(document.documentElement, { childList: true, subtree: true });
+  wideLayout.addEventListener("change", queueRefresh);
   window.addEventListener("popstate", queueRefresh);
   document.addEventListener("visibilitychange", queueRefresh);
   setInterval(() => { if (!document.hidden) queueRefresh(); }, 15000);

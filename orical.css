@@ -1,14 +1,99 @@
-.mlch-panel,
-.mlch-filter {
+:root {
+  --mlch-phone-width: min(390px, 100dvw);
+}
+
+#__nuxt,
+#teleports {
+  width: var(--mlch-phone-width);
+}
+
+#__nuxt :is(.custom--a-page, .custom--a-main, .main-content, .custom--m-heading-1-wrapper) {
+  width: 100%;
+  max-width: 100%;
+}
+
+#__nuxt :is(.custom--a-full-view, .custom--a-slide.no-notch, .mvp-top-notice, .w-100vw) {
+  width: var(--mlch-phone-width);
+}
+
+#__nuxt .custom--a-full-view {
+  left: calc(50% - min(195px, 50dvw));
+}
+
+#__nuxt .custom--a-divider {
+  width: var(--mlch-phone-width);
+  left: calc(50% - min(195px, 50dvw));
+}
+
+#__nuxt :is(.m--popup-base, .m--half-popup-base, .m--top-popup-base, .m--modal-header,
+  .m--switch-modal-context, .custom--m-fixed-container, .game-navigation-wrapper, .o--nav-bar),
+#teleports :is(.m--popup-base, .m--half-popup-base, .m--top-popup-base, .m--modal-header,
+  .m--switch-modal-context) {
+  width: var(--mlch-phone-width);
+  right: auto;
+}
+
+#__nuxt :is(.m--popup-base, .m--half-popup-base),
+#teleports :is(.m--popup-base, .m--half-popup-base) {
+  height: 100dvh;
+}
+
+#__nuxt .custom--m-fixed-container.has-navbar {
+  bottom: 80px !important;
+}
+
+#__nuxt .mvp-select-collapsed-wrapper {
+  right: auto;
+  left: calc(var(--mlch-phone-width) - 10px);
+  transform: translateX(-100%);
+}
+
+#__nuxt .t-prohibit-landscape {
+  display: none;
+}
+
+.mlch-sidebar {
+  position: fixed;
+  inset-block: 16px;
+  inset-inline-start: calc(var(--mlch-phone-width) + 16px);
+  width: min(340px, calc(100dvw - var(--mlch-phone-width) - 32px));
+  overflow-y: auto;
+  z-index: 100010;
+}
+
+.mlch-panel {
   box-sizing: border-box;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 8px 12px;
   padding: 10px 12px;
   border-radius: 6px;
   background: #16212b;
   color: #f6f8fa;
   font: 14px/1.4 system-ui, sans-serif;
+}
+
+.mlch-sidebar .mlch-panel {
+  margin: 0 0 10px;
+}
+
+.mlch-desk {
+  margin: 0;
+  color: inherit;
+  font: 600 14px/1.4 system-ui, sans-serif;
+}
+
+.e2e--mvp-select-modal > .mlch-filter {
+  margin: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #16212b;
+  color: #f6f8fa;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.mlch-filter-slot:empty {
+  display: none;
 }
 
 .mlch-fill {
@@ -34,14 +119,12 @@
 }
 
 .mlch-status,
-.mlch-result,
-.mlch-filter-status {
+.mlch-result {
   color: #e8ecb8;
 }
 
 .mlch-status:empty,
 .mlch-result:empty,
-.mlch-filter-status:empty,
 [data-mlch-hidden] {
   display: none !important;
 }
