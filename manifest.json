@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "MLCardHelper",
+  "version": "0.1.0",
+  "description": "������������� ORICAL �ֻ��棬�� M.LEAGUE �����׷��͸��� Pt ����ѡ����",
+  "minimum_chrome_version": "118",
+  "permissions": ["debugger"],
+  "host_permissions": ["https://m-league.jp/*", "https://m-league.orical.jp/*"],
+  "action": {
+    "default_title": "�򿪻��л� ORICAL �ֻ�ģʽ"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://m-league.orical.jp/*"],
+      "js": ["official-bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://m-league.orical.jp/*"],
+      "js": ["orical.js"],
+      "css": ["orical.css"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

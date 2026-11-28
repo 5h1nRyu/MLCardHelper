@@ -1,0 +1,47 @@
+.mlch-panel,
+.mlch-filter {
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  margin: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #16212b;
+  color: #f6f8fa;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.mlch-fill {
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid #d5ebbd;
+  border-radius: 4px;
+  background: #d5ebbd;
+  color: #17231a;
+  cursor: pointer;
+}
+
+.mlch-fill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mlch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+}
+
+.mlch-status,
+.mlch-result,
+.mlch-filter-status {
+  color: #e8ecb8;
+}
+
+.mlch-status:empty,
+.mlch-result:empty,
+.mlch-filter-status:empty,
+[data-mlch-hidden] {
+  display: none !important;
+}
