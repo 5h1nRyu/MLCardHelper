@@ -5,11 +5,22 @@
 #__nuxt,
 #teleports {
   width: var(--mlch-phone-width);
+  max-width: 100%;
 }
 
-#__nuxt :is(.custom--a-page, .custom--a-main, .main-content, .custom--m-heading-1-wrapper) {
+#__nuxt :is(.custom--a-page, .custom--a-main, .custom--m-heading-1-wrapper) {
   width: 100%;
   max-width: 100%;
+}
+
+#__nuxt .main-content {
+  width: var(--mlch-phone-width);
+  max-width: 100%;
+}
+
+#__nuxt .e2e--layout-header {
+  left: 0;
+  right: auto;
 }
 
 #__nuxt :is(.custom--a-full-view, .custom--a-slide.no-notch, .mvp-top-notice, .w-100vw) {
@@ -30,6 +41,7 @@
 #teleports :is(.m--popup-base, .m--half-popup-base, .m--top-popup-base, .m--modal-header,
   .m--switch-modal-context) {
   width: var(--mlch-phone-width);
+  max-width: 100%;
   right: auto;
 }
 
