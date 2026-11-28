@@ -28,7 +28,7 @@ export function makeMatchData(games, stats, date) {
 
   if (validStats) {
     for (const team of stats.stats.teams) {
-      const points = team.metrics?.find(metric => metric.name === "�ݥ����")?.values;
+      const points = team.metrics?.find(metric => metric.name === "ポイント")?.values;
       if (!team.id || !Array.isArray(points) || team.players?.length !== points.length) continue;
       team.players.forEach((name, index) => {
         const key = team.id + "/" + normalizeName(name);
@@ -66,7 +66,7 @@ async function fetchOfficial(kind) {
     redirect: "error",
     signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error("���� HTTP " + response.status);
+  if (!response.ok) throw new Error("官网 HTTP " + response.status);
   return await response.json();
 }
 

@@ -6,7 +6,7 @@
     timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
   });
   const nameKey = name => typeof name === "string"
-    ? name.normalize("NFKC").replace(/\s/gu, "").replace(/�{/gu, "��")
+    ? name.normalize("NFKC").replace(/\s/gu, "").replace(/髙/gu, "高")
     : "";
   const panels = new Map();
   const filterByDesk = [false, false];
@@ -80,22 +80,22 @@
       const rows = await classes.CardUser.request.getCardUsers({
         partnerId, screenName, personId, seasonId, cardType: "all", page, per: 50
       });
-      if (!Array.isArray(rows)) throw new Error("���ⷵ�ظ�ʽ�б�");
+      if (!Array.isArray(rows)) throw new Error("卡库返回格式有变");
       if (!rows.length) return [...cards.values()];
       const previousSize = cards.size;
       for (const row of rows) {
         if (row?.card?.personId === personId && row.id) cards.set(row.id, row);
       }
-      if (cards.size === previousSize) throw new Error("�޷�ȷ�Ͽ����ҳ�Ѷ���");
+      if (cards.size === previousSize) throw new Error("无法确认卡库分页已读完");
     }
-    throw new Error("�޷�ȷ�Ͽ����ҳ�Ѷ���");
+    throw new Error("无法确认卡库分页已读完");
   }
 
   async function fill(table, overwrite, panel) {
     if (busy || table.props.isReadonly || !officialTable(table)?.rankingReady) return;
     const view = predictionView();
     if (view.modal) {
-      panel.result.textContent = "���ȹر�ԭ���ⵯ����";
+      panel.result.textContent = "请先关闭原卡库弹窗。";
       return;
     }
     const gamble = table.props.gamble;
@@ -108,17 +108,17 @@
     const bonus = table.setupState.calcTotalBonusValue;
     if (!classes?.CardUser?.request.getCardUsers || !partnerUser?.screenName || !seasonId ||
       !ratios || typeof bonus !== "function" || positions.some(slot => !slot)) {
-      panel.result.textContent = "ORICAL �������ڼ��أ���ҳ��ṹ�ѱ仯��";
+      panel.result.textContent = "ORICAL 卡库仍在加载，或页面结构已变化。";
       return;
     }
 
     busy = true;
-    panel.result.textContent = "���ڶ�ȡ��λѡ�ֵĿ��ÿ���";
+    panel.result.textContent = "正在读取四位选手的可用卡…";
     refresh();
     try {
       const league = [...officialTable(table).lineup].sort((a, b) => b.pt - a.pt);
       const roster = classes.Person.store.queryAll(() => true);
-      if (!Array.isArray(roster) || !roster.length) throw new Error("ORICAL ѡ���������ڼ���");
+      if (!Array.isArray(roster) || !roster.length) throw new Error("ORICAL 选手资料仍在加载");
       const reserved = new Set(positions.filter(slot => slot.cardUser && !overwrite)
         .map(slot => cardName(classes, slot.cardUser.card)));
       const ranked = league.filter(player => !reserved.has(nameKey(player.name)));
@@ -131,7 +131,7 @@
       if (!route.test(location.pathname) || table.isUnmounted || table.props.isReadonly ||
         table.props.gamble.id !== gamble.id || table.props.value !== original || predictionView().modal ||
         !officialTable(table)?.rankingReady) {
-        throw new Error("Ԥ��ҳ״̬�ѱ仯��������");
+        throw new Error("预测页状态已变化，请重试");
       }
 
       const initialIds = new Set([...table.props.initialSlots, ...positions].map(slot => slot.cardUser?.id));
@@ -146,7 +146,7 @@
           .filter(candidate => Number.isFinite(candidate.rate) && candidate.rate > 0)
           .sort((a, b) => b.rate - a.rate || a.card.card.id - b.card.card.id)[0];
         if (best) replacements.set(slot, best.card);
-        else messages.push(player.name + (player.unmapped ? "δƥ�䵽 ORICAL ѡ��" : "û�п��ÿ�"));
+        else messages.push(player.name + (player.unmapped ? "未匹配到 ORICAL 选手" : "没有可用卡"));
       }
       const moved = new Set([...replacements.values()].map(userCard => userCard.card.personId));
       if (replacements.size) {
@@ -160,10 +160,10 @@
         // This is the same draft event the site's card selector emits.
         table.emit("update:value", updated);
       }
-      panel.result.textContent = [replacements.size ? "������ " + replacements.size + " ��˳λ" : "δ���뿨��",
-        ...messages].join("��") + "��";
+      panel.result.textContent = [replacements.size ? "已填入 " + replacements.size + " 个顺位" : "未填入卡牌",
+        ...messages].join("。") + "。";
     } catch (error) {
-      panel.result.textContent = error instanceof Error ? error.message + "��" : "��ȡ ORICAL ����ʧ�ܡ�";
+      panel.result.textContent = error instanceof Error ? error.message + "。" : "读取 ORICAL 卡库失败。";
     } finally {
       busy = false;
       refresh();
@@ -187,9 +187,9 @@
 
   function createPanel(table, anchor) {
     const root = element("section", "mlch-panel");
-    const button = element("button", "mlch-fill", "������һ������");
+    const button = element("button", "mlch-fill", "按积分一键填入");
     button.type = "button";
-    const overwrite = checkbox("��������ѡ��");
+    const overwrite = checkbox("覆盖已有选择");
     const status = element("div", "mlch-status");
     const result = element("div", "mlch-result");
     const panel = { root, button, overwrite: overwrite.input, status, result };
@@ -201,12 +201,12 @@
   }
 
   function sourceStatus(data, editing) {
-    if (!match && waiting) return "���ڶ�ȡ M.LEAGUE ������";
+    if (!match && waiting) return "正在读取 M.LEAGUE 官网…";
     const parts = [];
-    if (!data?.lineup?.length) parts.push("���ݶ�ȡʧ��");
-    if (!match?.statsReady || data?.lineup?.length && !data.rankingReady) parts.push("���˻��ֶ�ȡʧ��");
-    if (!editing && data?.lineup?.length) parts.push("ORICAL ��ǰδ������д");
-    return parts.join("��");
+    if (!data?.lineup?.length) parts.push("阵容读取失败");
+    if (!match?.statsReady || data?.lineup?.length && !data.rankingReady) parts.push("个人积分读取失败");
+    if (!editing && data?.lineup?.length) parts.push("ORICAL 当前未开放填写");
+    return parts.join("。");
   }
 
   function filterModal(view) {
@@ -221,7 +221,7 @@
       let bar = modalRoot.querySelector(":scope > .mlch-filter");
       if (!bar) {
         bar = element("div", "mlch-filter");
-        const option = checkbox("ֻ��ʾ����ѡ�ֵĿ��ÿ�");
+        const option = checkbox("只显示参赛选手的可用卡");
         option.input.addEventListener("change", () => {
           filterByDesk[desk] = option.input.checked;
           queueRefresh();
@@ -238,8 +238,8 @@
       option.disabled = !canFilter;
       option.checked = canFilter && filterByDesk[desk];
       const filterStatus = !data?.lineup?.length
-        ? (waiting && !match ? "���ڶ�ȡ M.LEAGUE ������" : "���ݶ�ȡʧ��")
-        : canFilter ? "" : "ORICAL �������ڼ��ء�";
+        ? (waiting && !match ? "正在读取 M.LEAGUE 官网…" : "阵容读取失败")
+        : canFilter ? "" : "ORICAL 卡库仍在加载。";
       setText(bar.querySelector(".mlch-filter-status"), filterStatus);
       if (option.checked) {
         visit(modal.subTree, instance => {
@@ -305,7 +305,7 @@
         message.after(routeNotice);
       }
       if (match?.tables?.some(table => table.lineup.length)) {
-        setText(routeNotice, "�ȴ� ORICAL ��ʾԤ������");
+        setText(routeNotice, "等待 ORICAL 显示预测桌。");
       } else {
         setText(routeNotice, sourceStatus(null, false));
       }

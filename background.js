@@ -70,7 +70,7 @@ chrome.action.onClicked.addListener(async tab => {
       }
     }
   } catch (error) {
-    console.error("MLCardHelper �ֻ�ģʽ����ʧ��", error);
+    console.error("MLCardHelper 手机模式启动失败", error);
     await chrome.action.setBadgeText({ tabId: tab.id, text: "!" }).catch(() => {});
   } finally {
     changing.delete(tab.id);
