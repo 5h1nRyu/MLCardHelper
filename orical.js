@@ -10,24 +10,15 @@
     : "";
   const panels = new Map();
   const filterByDesk = [false, false];
+  const wideLayout = window.matchMedia("(min-width: 650px)");
   const sidebar = element("aside", "mlch-sidebar");
   sidebar.setAttribute("aria-label", "选卡助手");
-  const toggle = element("button", "mlch-toggle", "选卡助手");
-  toggle.type = "button";
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.setAttribute("aria-controls", "mlch-controls");
-  const controls = element("div", "mlch-controls");
-  controls.id = "mlch-controls";
-  sidebar.append(toggle, controls);
-  toggle.addEventListener("click", () => {
-    toggle.setAttribute("aria-expanded", toggle.getAttribute("aria-expanded") === "false" ? "true" : "false");
-  });
   let hiddenCards = new Set();
   let match = null;
   let lastRequest = 0;
   let waiting = false;
   let scheduled = false;
-  let busy = false;
+  let activeFill;
   let routeNotice;
 
   function visit(vnode, callback) {
@@ -85,13 +76,15 @@
     return !target.gamblableType;
   }
 
-  async function ownedByPlayer(classes, screenName, seasonId, personId) {
+  async function ownedByPlayer(classes, screenName, seasonId, personId, signal) {
     const cards = new Map();
     // The site's collection endpoint is paginated. An empty page marks the end.
     for (let page = 1; page <= 100; page += 1) {
+      signal.throwIfAborted();
       const rows = await classes.CardUser.request.getCardUsers({
         partnerId, screenName, personId, seasonId, cardType: "all", page, per: 50
       });
+      signal.throwIfAborted();
       if (!Array.isArray(rows)) throw new Error("卡库返回格式有变");
       if (!rows.length) return [...cards.values()];
       const previousSize = cards.size;
@@ -104,7 +97,7 @@
   }
 
   async function fill(table, overwrite, panel) {
-    if (busy || table.props.isReadonly || !officialTable(table)?.rankingReady) return;
+    if (!wideLayout.matches || activeFill || table.props.isReadonly || !officialTable(table)?.rankingReady) return;
     const view = predictionView();
     if (view.modal) {
       panel.result.textContent = "请先关闭原卡库弹窗。";
@@ -124,7 +117,8 @@
       return;
     }
 
-    busy = true;
+    const job = new AbortController();
+    activeFill = job;
     panel.result.textContent = "正在读取四位选手的可用卡…";
     refresh();
     try {
@@ -137,9 +131,10 @@
       const candidates = await Promise.all(ranked.map(async player => {
         const found = roster.filter(person => nameKey(person.name) === nameKey(player.name));
         if (found.length !== 1) return { ...player, cards: [], unmapped: true };
-        const cards = await ownedByPlayer(classes, partnerUser.screenName, seasonId, found[0].id);
+        const cards = await ownedByPlayer(classes, partnerUser.screenName, seasonId, found[0].id, job.signal);
         return { ...player, cards };
       }));
+      if (job.signal.aborted || !wideLayout.matches) return;
       if (!route.test(location.pathname) || table.isUnmounted || table.props.isReadonly ||
         table.props.gamble.id !== gamble.id || table.props.value !== original || predictionView().modal ||
         !officialTable(table)?.rankingReady) {
@@ -175,10 +170,14 @@
       panel.result.textContent = [replacements.size ? "已填入 " + replacements.size + " 个顺位" : "未填入卡牌",
         ...messages].join("。") + "。";
     } catch (error) {
-      panel.result.textContent = error instanceof Error ? error.message + "。" : "读取 ORICAL 卡库失败。";
+      if (!job.signal.aborted) {
+        panel.result.textContent = error instanceof Error ? error.message + "。" : "读取 ORICAL 卡库失败。";
+      }
     } finally {
-      busy = false;
-      refresh();
+      if (activeFill === job) {
+        activeFill = undefined;
+        refresh();
+      }
     }
   }
 
@@ -272,21 +271,27 @@
   }
 
   function placeControls(node) {
-    if (node.parentNode !== controls) controls.append(node);
+    if (node.parentNode !== sidebar) sidebar.append(node);
   }
 
   function setText(element, value) {
     if (element.textContent !== value) element.textContent = value;
   }
 
+  function disableHelper() {
+    activeFill?.abort();
+    activeFill = undefined;
+    for (const panel of panels.values()) panel.root.remove();
+    panels.clear();
+    routeNotice?.remove();
+    sidebar.remove();
+    for (const card of hiddenCards) card.removeAttribute("data-mlch-hidden");
+    hiddenCards.clear();
+  }
+
   function refresh() {
-    if (!route.test(location.pathname)) {
-      for (const panel of panels.values()) panel.root.remove();
-      panels.clear();
-      routeNotice?.remove();
-      sidebar.remove();
-      toggle.setAttribute("aria-expanded", "false");
-      filterModal({ modal: null });
+    if (!wideLayout.matches || !route.test(location.pathname)) {
+      disableHelper();
       return;
     }
     const now = Date.now();
@@ -310,7 +315,7 @@
       placeControls(panel.root);
       panels.set(table, panel);
       const data = officialTable(table);
-      panel.button.disabled = busy || table.props.isReadonly || !data?.rankingReady;
+      panel.button.disabled = Boolean(activeFill) || table.props.isReadonly || !data?.rankingReady;
       panel.overwrite.disabled = panel.button.disabled;
       setText(panel.status, sourceStatus(data, !table.props.isReadonly));
     }
@@ -325,7 +330,7 @@
       }
     } else routeNotice?.remove();
     filterModal(view);
-    if (!controls.firstElementChild) sidebar.remove();
+    if (!sidebar.firstElementChild) sidebar.remove();
     else if (!sidebar.isConnected) document.body.append(sidebar);
   }
 
@@ -348,6 +353,10 @@
     queueRefresh();
   });
   new MutationObserver(queueRefresh).observe(document.documentElement, { childList: true, subtree: true });
+  wideLayout.addEventListener("change", event => {
+    if (event.matches) queueRefresh();
+    else disableHelper();
+  });
   window.addEventListener("popstate", queueRefresh);
   document.addEventListener("visibilitychange", queueRefresh);
   setInterval(() => { if (!document.hidden) queueRefresh(); }, 15000);
