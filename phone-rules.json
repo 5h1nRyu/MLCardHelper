@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "user-agent",
+          "operation": "set",
+          "value": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36"
+        },
+        { "header": "sec-ch-ua-mobile", "operation": "set", "value": "?1" },
+        { "header": "sec-ch-ua-platform", "operation": "set", "value": "\"Android\"" }
+      ]
+    },
+    "condition": {
+      "urlFilter": "|https://m-league.orical.jp/",
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  }
+]

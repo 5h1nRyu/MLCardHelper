@@ -1,11 +1,14 @@
 {
   "manifest_version": 3,
   "name": "MLCardHelper",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "在桌面浏览器打开 ORICAL 手机版，按 M.LEAGUE 官网首发和个人 Pt 辅助选卡。",
   "minimum_chrome_version": "118",
-  "permissions": ["debugger"],
+  "permissions": ["declarativeNetRequestWithHostAccess"],
   "host_permissions": ["https://m-league.jp/*", "https://m-league.orical.jp/*"],
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "orical_mobile_headers", "enabled": true, "path": "phone-rules.json" }]
+  },
   "action": {
     "default_title": "打开 ORICAL 预测页"
   },
@@ -14,6 +17,12 @@
     "type": "module"
   },
   "content_scripts": [
+    {
+      "matches": ["https://m-league.orical.jp/*"],
+      "js": ["phone-identity.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": ["https://m-league.orical.jp/*"],
       "js": ["phone-layout.js", "official-bridge.js"],
