@@ -79,25 +79,68 @@
   position: fixed;
   inset-block: 16px;
   inset-inline-start: calc(var(--mlch-phone-width) + 16px);
-  width: min(340px, calc(100dvw - var(--mlch-phone-width) - 32px));
-  overflow-y: auto;
+  width: min(340px, calc(100% - var(--mlch-phone-width) - 32px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
   z-index: 100010;
+}
+
+.mlch-controls {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.mlch-toggle {
+  display: none;
+}
+
+@media (width < 650px) {
+  .mlch-sidebar {
+    inset-block: 12px auto;
+    inset-inline: auto 12px;
+    width: min(320px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+  }
+
+  .mlch-toggle {
+    display: block;
+    align-self: flex-end;
+    flex: none;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 6px 12px;
+    border: 1px solid #d5ebbd;
+    border-radius: 6px;
+    background: #16212b;
+    color: #f6f8fa;
+    font: 600 14px/1.4 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .mlch-toggle[aria-expanded="false"] + .mlch-controls {
+    display: none;
+  }
 }
 
 .mlch-panel {
   box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  margin: 8px 12px;
+  margin: 0 0 10px;
   padding: 10px 12px;
   border-radius: 6px;
   background: #16212b;
   color: #f6f8fa;
   font: 14px/1.4 system-ui, sans-serif;
-}
-
-.mlch-sidebar .mlch-panel {
-  margin: 0 0 10px;
+  overflow-wrap: anywhere;
 }
 
 .mlch-desk {
@@ -106,26 +149,17 @@
   font: 600 14px/1.4 system-ui, sans-serif;
 }
 
-.e2e--mvp-select-modal > .mlch-filter {
-  margin: 8px 12px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: #16212b;
-  color: #f6f8fa;
-  font: 14px/1.4 system-ui, sans-serif;
-}
-
-.mlch-filter-slot:empty {
-  display: none;
-}
-
 .mlch-fill {
   justify-self: start;
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 6px 12px;
   border: 1px solid #d5ebbd;
   border-radius: 4px;
   background: #d5ebbd;
   color: #17231a;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -135,10 +169,10 @@
 }
 
 .mlch-check {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
-  width: fit-content;
+  min-width: 0;
 }
 
 .mlch-status,
