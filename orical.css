@@ -2,10 +2,21 @@
   --mlch-phone-width: min(390px, 100dvw);
 }
 
-#__nuxt,
-#teleports {
+#mlch-phone {
   width: var(--mlch-phone-width);
   max-width: 100%;
+  min-height: 100dvh;
+  overflow-x: clip;
+  /* Clip both sides while keeping fixed controls anchored to the viewport. */
+  clip-path: inset(-100dvh 0);
+}
+
+#mlch-phone > :is(#__nuxt, #teleports) {
+  width: 100%;
+}
+
+#mlch-phone .fixed {
+  max-width: min(var(--mlch-phone-width), 100%);
 }
 
 #__nuxt :is(.custom--a-page, .custom--a-main, .custom--m-heading-1-wrapper) {

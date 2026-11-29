@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MLCardHelper",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "在桌面浏览器打开 ORICAL 手机版，按 M.LEAGUE 官网首发和个人 Pt 辅助选卡。",
   "minimum_chrome_version": "118",
   "permissions": ["debugger"],
@@ -16,13 +16,13 @@
   "content_scripts": [
     {
       "matches": ["https://m-league.orical.jp/*"],
-      "js": ["official-bridge.js"],
+      "js": ["phone-layout.js", "official-bridge.js"],
+      "css": ["orical.css"],
       "run_at": "document_start"
     },
     {
       "matches": ["https://m-league.orical.jp/*"],
       "js": ["orical.js"],
-      "css": ["orical.css"],
       "run_at": "document_idle",
       "world": "MAIN"
     }
