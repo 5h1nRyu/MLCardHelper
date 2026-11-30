@@ -124,7 +124,6 @@
   function endSwap() {
     if (!swapMode) return;
     for (const node of swapMode.nodes) node.removeAttribute("data-mlch-swap");
-    swapMode.status.remove();
     swapMode = undefined;
   }
 
@@ -161,16 +160,13 @@
       const state = swapDraft(node);
       if (!state || state.table !== start.table || state.draft !== start.draft ||
         state.table.props.gamble.id !== startGamble || state.slots[state.source].cardUser !== card) return;
-      const status = element("div", "mlch-swap-status", "点同桌高亮位置换位，按 Esc 取消");
-      status.setAttribute("role", "status");
       swapMode = {
         table: state.table, draft: state.draft, nodes: state.nodes, source: state.source,
-        cards: state.slots.map(slot => slot.cardUser), gambleId: startGamble, status
+        cards: state.slots.map(slot => slot.cardUser), gambleId: startGamble
       };
       state.nodes.forEach((slot, index) => {
         slot.setAttribute("data-mlch-swap", index === state.source ? "source" : canSwap(state, index) ? "target" : "blocked");
       });
-      state.table.vnode.el.append(status);
       ignoreHoldClick = true;
     }, holdMs);
     press = { pointerId, clientX, clientY, node, timer };
@@ -197,10 +193,7 @@
     if (target === swapMode.source) return endSwap();
     const state = currentSwap();
     if (!state) return endSwap();
-    if (!canSwap(state, target)) {
-      setText(swapMode.status, "这两个位置不能交换，请选择其他位置。");
-      return;
-    }
+    if (!canSwap(state, target)) return;
     const from = state.slots[state.source];
     const to = state.slots[target];
     const draft = state.draft.map(slot => {
@@ -212,20 +205,20 @@
     state.table.emit("update:value", draft);
   }
 
-  async function ownedByPlayer(classes, screenName, seasonId, personId, signal) {
+  async function ownedCards(classes, screenName, seasonId, signal, personId) {
     const cards = new Map();
+    const query = { partnerId, screenName, seasonId, cardType: "all", per: 50 };
+    if (personId !== undefined) query.personId = personId;
     // The site's collection endpoint is paginated. An empty page marks the end.
     for (let page = 1; page <= 100; page += 1) {
       signal.throwIfAborted();
-      const rows = await classes.CardUser.request.getCardUsers({
-        partnerId, screenName, personId, seasonId, cardType: "all", page, per: 50
-      });
+      const rows = await classes.CardUser.request.getCardUsers({ ...query, page });
       signal.throwIfAborted();
       if (!Array.isArray(rows)) throw new Error("卡库返回格式有变");
       if (!rows.length) return [...cards.values()];
       const previousSize = cards.size;
       for (const row of rows) {
-        if (row?.card?.personId === personId && row.id) cards.set(row.id, row);
+        if (row?.id && (personId === undefined || row.card?.personId === personId)) cards.set(row.id, row);
       }
       if (cards.size === previousSize) throw new Error("无法确认卡库分页已读完");
     }
@@ -247,7 +240,8 @@
     const seasonId = classes?.Partner?.store.queryById(partnerId)?.currentSeasonId;
     const ratios = table.setupState.rarityBonusRatios;
     const bonus = table.setupState.calcTotalBonusValue;
-    if (!classes?.CardUser?.request.getCardUsers || !partnerUser?.screenName || !seasonId ||
+    if (!classes?.CardUser?.request.getCardUsers || !classes.Person?.store?.queryById ||
+      !partnerUser?.screenName || !seasonId ||
       !ratios || typeof bonus !== "function" || positions.some(slot => !slot)) {
       panel.result.textContent = "ORICAL 卡库仍在加载，或页面结构已变化。";
       return;
@@ -259,16 +253,25 @@
     refresh();
     try {
       const league = [...officialTable(table).lineup].sort((a, b) => b.pt - a.pt);
-      const roster = classes.Person.store.queryAll(() => true);
-      if (!Array.isArray(roster) || !roster.length) throw new Error("ORICAL 选手资料仍在加载");
+      const roster = classes.Person.store.queryAll?.(() => true);
+      const people = Array.isArray(roster) ? roster : [];
       const reserved = new Set(positions.filter(slot => slot.cardUser && !overwrite)
         .map(slot => cardName(classes, slot.cardUser.card)));
       const ranked = league.filter(player => !reserved.has(nameKey(player.name)));
+      const readCards = personId => ownedCards(classes, partnerUser.screenName, seasonId, job.signal, personId);
+      let collection;
       const candidates = await Promise.all(ranked.map(async player => {
-        const found = roster.filter(person => nameKey(person.name) === nameKey(player.name));
-        if (found.length !== 1) return { ...player, cards: [], unmapped: true };
-        const cards = await ownedByPlayer(classes, partnerUser.screenName, seasonId, found[0].id, job.signal);
-        return { ...player, cards };
+        const key = nameKey(player.name);
+        const personIds = new Set(people.filter(person => person?.id && nameKey(person.name) === key)
+          .map(person => person.id));
+        if (personIds.size) {
+          const cards = (await Promise.all([...personIds].map(readCards))).flat();
+          return { ...player, key, cards };
+        }
+        // A card can identify its player even when the prediction page's roster is missing that record.
+        collection ??= readCards();
+        const cards = (await collection).filter(userCard => cardName(classes, userCard.card) === key);
+        return { ...player, key, cards, unmapped: !cards.length };
       }));
       if (job.signal.aborted || !wideLayout.matches) return;
       if (!route.test(location.pathname) || table.isUnmounted || table.props.isReadonly ||
@@ -279,6 +282,8 @@
 
       const initialIds = new Set([...table.props.initialSlots, ...positions].map(slot => slot.cardUser?.id));
       const replacements = new Map();
+      const movedNames = new Set();
+      const movedPersonIds = new Set();
       const messages = [];
       for (const slot of positions) {
         if (!overwrite && slot.cardUser) continue;
@@ -288,14 +293,20 @@
           .map(card => ({ card, rate: Number(bonus(gamble, card.card, ratios)) }))
           .filter(candidate => Number.isFinite(candidate.rate) && candidate.rate > 0)
           .sort((a, b) => b.rate - a.rate || a.card.card.id - b.card.card.id)[0];
-        if (best) replacements.set(slot, best.card);
-        else messages.push(player.name + (player.unmapped ? "未匹配到 ORICAL 选手" : "没有可用卡"));
+        if (best) {
+          replacements.set(slot, best.card);
+          movedNames.add(player.key);
+          movedPersonIds.add(best.card.card.personId);
+        } else {
+          messages.push(player.name + (player.unmapped ? "未匹配到 ORICAL 选手" : "没有可用卡"));
+        }
       }
-      const moved = new Set([...replacements.values()].map(userCard => userCard.card.personId));
       if (replacements.size) {
         const updated = original.map(slot => {
           if (replacements.has(slot)) return { ...slot, cardUser: replacements.get(slot), personId: undefined };
-          if (overwrite && positions.includes(slot) && moved.has(slot.cardUser?.card?.personId)) {
+          const card = slot.cardUser?.card;
+          if (overwrite && positions.includes(slot) &&
+            (movedPersonIds.has(card?.personId) || movedNames.has(cardName(classes, card)))) {
             return { ...slot, cardUser: undefined, personId: undefined };
           }
           return slot;
