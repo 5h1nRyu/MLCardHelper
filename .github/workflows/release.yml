@@ -42,6 +42,8 @@ jobs:
           unzip -t dist/MLCardHelper-extension.zip
           printf 'release_tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
       - name: Verify the release files
+        env:
+          MLCH_CHROME: google-chrome
         run: node --test
       - uses: actions/upload-artifact@v6
         with:

@@ -62,31 +62,37 @@ class Element extends EventTarget {
   }
 }
 
-function fixture({ origin = "https://m-league.orical.jp", wide = true, iframe = false, request } = {}) {
+function fixture({
+  origin = "https://m-league.orical.jp", wide = true, iframe = false, request,
+  desks = ["aTable"], preferences = new Map()
+} = {}) {
   const document = new EventTarget();
   const html = new Element();
   html.id = "html";
   const body = new Element();
   const nuxt = new Element();
   nuxt.id = "__nuxt";
-  const table = new Element();
   html.append(body);
   body.append(nuxt);
-  nuxt.append(table);
+  const tables = desks.map((type, index) => {
+    const table = new Element();
+    nuxt.append(table);
+    return { component: {
+      type: { name: "OMvpTabContentMleague" },
+      props: { type, gamble: { id: index + 1, date: now } },
+      vnode: { el: table }
+    } };
+  });
   nuxt._vnode = { component: {
     type: { name: "MvpIndex" },
     setupState: { aTableGamble: {} },
     appContext: { config: { globalProperties: {} } },
-    subTree: { component: {
-      type: { name: "OMvpTabContentMleague" },
-      props: { gamble: { id: 1, date: now } },
-      vnode: { el: table }
-    } }
+    subTree: { children: tables }
   } };
   Object.assign(document, {
     documentElement: html, body, readyState: "loading",
     createElement: () => new Element(),
-    createTextNode: () => new Element(),
+    createTextNode: text => Object.assign(new Element(), { textContent: text }),
     getElementById: id => html.querySelector("#" + id),
     querySelector: selector => html.querySelector(selector)
   });
@@ -94,6 +100,10 @@ function fixture({ origin = "https://m-league.orical.jp", wide = true, iframe = 
     document, Element, HTMLElement: Element,
     location: { origin, pathname: "/mvp/mleague" },
     navigator: { userAgent: "Desktop" },
+    localStorage: {
+      getItem: key => preferences.get(key) ?? null,
+      setItem: (key, value) => preferences.set(key, value)
+    },
     matchMedia: () => Object.assign(new EventTarget(), { matches: wide })
   });
   pageWindow.top = iframe ? {} : pageWindow;
@@ -108,7 +118,10 @@ function fixture({ origin = "https://m-league.orical.jp", wide = true, iframe = 
     GM_xmlhttpRequest(options) {
       requests.push(options);
       if (request) return request(options);
-      const data = options.url.endsWith("games") ? games : stats;
+      const lineup = desks.includes("bTable")
+        ? { ...games, games: [...games.games, { ...games.games[0], desk: 1 }] }
+        : games;
+      const data = options.url.endsWith("games") ? lineup : stats;
       queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, response: data }));
       return { abort() {} };
     },
@@ -188,6 +201,40 @@ test("userscript limits its scope to ORICAL top-level pages and leaves narrow pa
   }
 });
 
+test("desk checkboxes default to checked and restore each saved choice", async () => {
+  const options = { preferences: new Map(), desks: ["aTable", "bTable"] };
+  async function open() {
+    const site = fixture(options);
+    runInNewContext(script, site.context);
+    site.load();
+    await site.refresh();
+    return site;
+  }
+  function checkboxes(site) {
+    return site.document.querySelector(".mlch-sidebar").children.map(panel => {
+      assert.equal(panel.querySelector(".mlch-fill").textContent, "一键填入");
+      const overwrite = panel.querySelector(".mlch-check");
+      const filter = panel.querySelector(".mlch-filter").querySelector(".mlch-check");
+      assert.equal(filter.children[1].textContent, "只显示有效卡片");
+      return [overwrite.firstElementChild, filter.firstElementChild];
+    });
+  }
+  const checked = inputs => inputs.map(desk => desk.map(input => input.checked));
+  const first = await open();
+  const inputs = checkboxes(first);
+  assert.deepEqual(checked(inputs), [[true, true], [true, true]]);
+
+  for (const input of [inputs[0][0], inputs[1][1]]) {
+    assert.equal(input.disabled, false);
+    input.checked = false;
+    input.dispatchEvent(new Event("change"));
+  }
+  await first.refresh();
+
+  const reopened = await open();
+  assert.deepEqual(checked(checkboxes(reopened)), [[false, true], [true, false]]);
+});
+
 test("stalled Tampermonkey calls are aborted, and the page shows data errors", async () => {
   let aborted = 0;
   const site = fixture({ request: () => ({ abort() { aborted++; } }) });
@@ -201,6 +248,9 @@ test("stalled Tampermonkey calls are aborted, and the page shows data errors", a
   assert.equal(aborted, 2);
   assert.match(site.notes(), /阵容读取失败。个人积分读取失败/);
   assert.equal(site.button().disabled, true);
+  const filter = site.document.querySelector(".mlch-filter").querySelector(".mlch-check").firstElementChild;
+  assert.equal(filter.checked, true);
+  assert.equal(filter.disabled, true);
 });
 
 test("extension entry still reads the background bridge and enables selection", async () => {

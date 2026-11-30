@@ -17,7 +17,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     ? name.normalize("NFKC").replace(/\s/gu, "").replace(/髙/gu, "高")
     : "";
   const panels = new Map();
-  const filterByDesk = [false, false];
+  const checkboxPreferences = new Map();
   const wideLayout = window.matchMedia("(min-width: 650px)");
   const sidebar = element("aside", "mlch-sidebar");
   sidebar.setAttribute("aria-label", "选卡助手");
@@ -340,10 +340,26 @@ function mlchStartCardHelper(window, requestMatchData) {
     return value;
   }
 
-  function checkbox(label) {
+  function checkbox(label, desk, option) {
     const wrapper = element("label", "mlch-check");
     const input = document.createElement("input");
     input.type = "checkbox";
+    const key = `mlcardhelper:${desk}:${option}`;
+    input.checked = checkboxPreferences.get(key) ?? true;
+    try {
+      if (!checkboxPreferences.has(key)) input.checked = window.localStorage.getItem(key) !== "false";
+    } catch {
+      // Use the default if site storage is unavailable.
+    }
+    input.addEventListener("change", () => {
+      checkboxPreferences.set(key, input.checked);
+      try {
+        window.localStorage.setItem(key, String(input.checked));
+      } catch {
+        // The current page still remembers the choice without site storage.
+      }
+      queueRefresh();
+    });
     wrapper.append(input, document.createTextNode(label));
     return { wrapper, input };
   }
@@ -352,10 +368,10 @@ function mlchStartCardHelper(window, requestMatchData) {
     const root = element("section", "mlch-panel");
     const desk = deskOf(table);
     const heading = element("h2", "mlch-desk", desk === 0 ? "A 桌" : "B 桌");
-    const button = element("button", "mlch-fill", "按积分一键填入");
+    const button = element("button", "mlch-fill", "一键填入");
     button.type = "button";
-    const overwrite = checkbox("覆盖已有选择");
-    const filter = checkbox("只显示参赛选手的可用卡");
+    const overwrite = checkbox("覆盖已有选择", desk, "overwrite");
+    const filter = checkbox("只显示有效卡片", desk, "filter");
     const filterBlock = element("div", "mlch-filter");
     const filterStatus = element("div", "mlch-status");
     filterBlock.append(filter.wrapper, filterStatus);
@@ -366,10 +382,6 @@ function mlchStartCardHelper(window, requestMatchData) {
     };
     result.setAttribute("role", "status");
     button.addEventListener("click", () => fill(table, overwrite.input.checked, panel));
-    filter.input.addEventListener("change", () => {
-      filterByDesk[desk] = filter.input.checked;
-      queueRefresh();
-    });
     root.append(heading, button, overwrite.wrapper, filterBlock, status, result);
     return panel;
   }
@@ -396,10 +408,10 @@ function mlchStartCardHelper(window, requestMatchData) {
       const active = candidate === table && modalRoot;
       const hasLineup = officialTable(candidate)?.lineup?.length === 4;
       panel.filter.disabled = !hasLineup || Boolean(active && !modalReady);
-      panel.filter.checked = hasLineup && filterByDesk[deskOf(candidate)];
       setText(panel.filterStatus, active && hasLineup && !modalReady ? "ORICAL 卡库仍在加载。" : "");
     }
-    if (modalReady && modalRoot && panels.get(table)?.filter.checked) {
+    const filter = panels.get(table)?.filter;
+    if (modalReady && modalRoot && filter?.checked && !filter.disabled) {
       const lineup = new Set(officialTable(table).lineup.map(player => nameKey(player.name)));
       if (lineup.size === 4) {
         visit(modal.subTree, instance => {

@@ -1,11 +1,22 @@
 :root {
   --mlch-phone-width: min(390px, 100dvw);
+  --mlch-column-gap: 16px;
+  --mlch-sidebar-width: min(340px, calc(100% - var(--mlch-phone-width) - 2 * var(--mlch-column-gap)));
+  --mlch-layout-width: var(--mlch-phone-width);
+  --mlch-phone-left: max(0px, calc((100% - var(--mlch-layout-width)) / 2));
+}
+
+@media (min-width: 650px) {
+  :root:has(body > .mlch-sidebar) {
+    --mlch-layout-width: calc(var(--mlch-phone-width) + var(--mlch-column-gap) + var(--mlch-sidebar-width));
+  }
 }
 
 #mlch-phone {
   width: var(--mlch-phone-width);
   max-width: 100%;
   min-height: 100dvh;
+  margin-left: var(--mlch-phone-left);
   overflow-x: clip;
   /* Clip both sides while keeping fixed controls anchored to the viewport. */
   clip-path: inset(-100dvh 0);
@@ -24,13 +35,13 @@
   max-width: 100%;
 }
 
-#__nuxt .main-content {
+#__nuxt :is(#main-content, .main-content) {
   width: var(--mlch-phone-width);
   max-width: 100%;
 }
 
 #__nuxt .e2e--layout-header {
-  left: 0;
+  left: var(--mlch-phone-left);
   right: auto;
 }
 
@@ -47,12 +58,14 @@
   left: calc(50% - min(195px, 50dvw));
 }
 
-#__nuxt :is(.m--popup-base, .m--half-popup-base, .m--top-popup-base, .m--modal-header,
-  .m--switch-modal-context, .custom--m-fixed-container, .game-navigation-wrapper, .o--nav-bar),
-#teleports :is(.m--popup-base, .m--half-popup-base, .m--top-popup-base, .m--modal-header,
-  .m--switch-modal-context) {
+/* Fixed elements still use viewport coordinates even inside the phone column. */
+#mlch-phone :is(.m--popup-base, .m--half-popup-base, .m--top-popup-base, .m--modal-header,
+  .m--switch-modal-context, .custom--m-fixed-container, .game-navigation-wrapper, .o--nav-bar,
+  .saving-overlay, .m--entertainment-bottom-sheet, .m--entertainment-edit-actions,
+  .m-treca-rotated-view, .o-coupon-exchange-confirm, .fixed:is(.parent-fit, .parent-fit-x)) {
   width: var(--mlch-phone-width);
   max-width: 100%;
+  left: var(--mlch-phone-left);
   right: auto;
 }
 
@@ -67,7 +80,7 @@
 
 #__nuxt .mvp-select-collapsed-wrapper {
   right: auto;
-  left: calc(var(--mlch-phone-width) - 10px);
+  left: calc(var(--mlch-phone-left) + var(--mlch-phone-width) - 10px);
   transform: translateX(-100%);
 }
 
@@ -78,8 +91,8 @@
 .mlch-sidebar {
   position: fixed;
   inset-block: 16px;
-  inset-inline-start: calc(var(--mlch-phone-width) + 16px);
-  width: min(340px, calc(100% - var(--mlch-phone-width) - 32px));
+  left: calc(var(--mlch-phone-left) + var(--mlch-phone-width) + var(--mlch-column-gap));
+  width: var(--mlch-sidebar-width);
   box-sizing: border-box;
   overflow-y: auto;
   z-index: 100010;
