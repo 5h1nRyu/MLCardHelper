@@ -2,6 +2,9 @@
   const partnerId = 17;
   const kinds = ["mleague_1st", "mleague_2nd", "mleague_3rd", "mleague_4th"];
   const route = /^\/mvp\/mleague\/?$/;
+  const slotSelector = ".e2e--mvp-mleague-slot";
+  const holdMs = 500;
+  const moveTolerance = 10;
   const japanDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
   });
@@ -20,6 +23,9 @@
   let scheduled = false;
   let activeFill;
   let routeNotice;
+  let press;
+  let swapMode;
+  let ignoreHoldClick = false;
 
   function visit(vnode, callback) {
     if (!vnode || typeof vnode !== "object") return;
@@ -74,6 +80,136 @@
       return Boolean(person?.units?.some(unit => unit.id === target.unit?.id));
     }
     return !target.gamblableType;
+  }
+
+  function slotFromEvent(event) {
+    return event.target instanceof Element ? event.target.closest(slotSelector) : null;
+  }
+
+  function swapDraft(node) {
+    if (!node || activeFill || !route.test(location.pathname)) return null;
+    const view = predictionView();
+    if (!view.page || view.modal || view.page.setupState.isUpserting) return null;
+    const table = view.tables.find(candidate => candidate.vnode.el?.contains?.(node));
+    if (!table || table.props.isReadonly || table.isUnmounted) return null;
+    const classes = classesOf(view.page);
+    const draft = table.props.value;
+    const slots = table.setupState.filteredSlots;
+    const nodes = Array.from(table.vnode.el.querySelectorAll(slotSelector));
+    if (!classes?.Person?.store?.queryById || !Array.isArray(draft) || !Array.isArray(slots) ||
+      nodes.length !== kinds.length || slots.length !== kinds.length ||
+      !kinds.every(kind => slots.filter(slot => slot.gambleTarget?.target === kind).length === 1) ||
+      !slots.every(slot => draft.includes(slot))) return null;
+    const source = nodes.indexOf(node);
+    if (source < 0 || !slots[source].cardUser?.id) return null;
+    const season = classes.Partner?.store?.queryById(partnerId)?.currentSeasonId;
+    const initialIds = new Set([...table.props.initialSlots, ...slots].map(slot => slot.cardUser?.id));
+    return { table, draft, slots, nodes, source, classes, season, initialIds };
+  }
+
+  function canSwap(state, target) {
+    const from = state.slots[state.source];
+    const to = state.slots[target];
+    const allows = (card, slot) => eligible(state.classes, card, slot.gambleTarget, state.season, state.initialIds);
+    return target !== state.source && allows(from.cardUser, to) &&
+      (!to.cardUser?.id || allows(to.cardUser, from));
+  }
+
+  function clearPress() {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press = undefined;
+  }
+
+  function endSwap() {
+    if (!swapMode) return;
+    for (const node of swapMode.nodes) node.removeAttribute("data-mlch-swap");
+    swapMode.status.remove();
+    swapMode = undefined;
+  }
+
+  function cancelGesture() {
+    clearPress();
+    endSwap();
+  }
+
+  function currentSwap() {
+    const current = swapDraft(swapMode.nodes[swapMode.source]);
+    if (!current || current.table !== swapMode.table || current.draft !== swapMode.draft ||
+      current.table.props.gamble.id !== swapMode.gambleId ||
+      current.nodes.some((node, index) => node !== swapMode.nodes[index] ||
+        current.slots[index].cardUser !== swapMode.cards[index])) return null;
+    return current;
+  }
+
+  function beginHold(event) {
+    if (!event.isPrimary) {
+      if (press) cancelGesture();
+      return;
+    }
+    if (event.button !== 0) return;
+    ignoreHoldClick = false;
+    clearPress();
+    if (swapMode) return;
+    const node = slotFromEvent(event);
+    const start = swapDraft(node);
+    if (!start) return;
+    const { pointerId, clientX, clientY } = event;
+    const card = start.slots[start.source].cardUser;
+    const startGamble = start.table.props.gamble.id;
+    const timer = setTimeout(() => {
+      const state = swapDraft(node);
+      if (!state || state.table !== start.table || state.draft !== start.draft ||
+        state.table.props.gamble.id !== startGamble || state.slots[state.source].cardUser !== card) return;
+      const status = element("div", "mlch-swap-status", "点同桌高亮位置换位，按 Esc 取消");
+      status.setAttribute("role", "status");
+      swapMode = {
+        table: state.table, draft: state.draft, nodes: state.nodes, source: state.source,
+        cards: state.slots.map(slot => slot.cardUser), gambleId: startGamble, status
+      };
+      state.nodes.forEach((slot, index) => {
+        slot.setAttribute("data-mlch-swap", index === state.source ? "source" : canSwap(state, index) ? "target" : "blocked");
+      });
+      state.table.vnode.el.append(status);
+      ignoreHoldClick = true;
+    }, holdMs);
+    press = { pointerId, clientX, clientY, node, timer };
+  }
+
+  function moveHold(event) {
+    if (press?.pointerId === event.pointerId &&
+      Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > moveTolerance) cancelGesture();
+  }
+
+  function handleSwapClick(event) {
+    if (ignoreHoldClick && event.detail > 0) {
+      ignoreHoldClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (!swapMode) return;
+    const targetNode = slotFromEvent(event);
+    const target = swapMode.nodes.indexOf(targetNode);
+    if (target < 0) return endSwap();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (target === swapMode.source) return endSwap();
+    const state = currentSwap();
+    if (!state) return endSwap();
+    if (!canSwap(state, target)) {
+      setText(swapMode.status, "这两个位置不能交换，请选择其他位置。");
+      return;
+    }
+    const from = state.slots[state.source];
+    const to = state.slots[target];
+    const draft = state.draft.map(slot => {
+      if (slot === from) return { ...slot, cardUser: to.cardUser?.id ? to.cardUser : undefined, personId: undefined };
+      if (slot === to) return { ...slot, cardUser: from.cardUser, personId: undefined };
+      return slot;
+    });
+    endSwap();
+    state.table.emit("update:value", draft);
   }
 
   async function ownedByPlayer(classes, screenName, seasonId, personId, signal) {
@@ -290,7 +426,10 @@
   }
 
   function refresh() {
-    if (!wideLayout.matches || !route.test(location.pathname)) {
+    const predictionPage = route.test(location.pathname);
+    if (!predictionPage) cancelGesture();
+    else if (swapMode && !currentSwap()) endSwap();
+    if (!wideLayout.matches || !predictionPage) {
       disableHelper();
       return;
     }
@@ -352,6 +491,27 @@
     waiting = false;
     queueRefresh();
   });
+  document.addEventListener("pointerdown", beginHold, true);
+  document.addEventListener("pointermove", moveHold, { capture: true, passive: true });
+  document.addEventListener("pointerup", event => {
+    if (press?.pointerId === event.pointerId) clearPress();
+  }, true);
+  document.addEventListener("pointercancel", event => {
+    if (press?.pointerId === event.pointerId) cancelGesture();
+  }, true);
+  document.addEventListener("scroll", () => { if (press) cancelGesture(); }, { capture: true, passive: true });
+  document.addEventListener("click", handleSwapClick, true);
+  document.addEventListener("contextmenu", event => {
+    if (press && slotFromEvent(event) === press.node) event.preventDefault();
+  }, true);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && (swapMode || press)) {
+      cancelGesture();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  window.addEventListener("blur", cancelGesture);
   new MutationObserver(queueRefresh).observe(document.documentElement, { childList: true, subtree: true });
   wideLayout.addEventListener("change", event => {
     if (event.matches) queueRefresh();

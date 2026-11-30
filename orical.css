@@ -147,6 +147,27 @@
   display: none !important;
 }
 
+[data-mlch-swap="source"],
+[data-mlch-swap="target"],
+[data-mlch-swap="blocked"] {
+  outline: 2px solid #d5ebbd;
+  outline-offset: -2px;
+}
+
+[data-mlch-swap="source"] {
+  outline-color: #ffdb79;
+}
+
+[data-mlch-swap="blocked"] {
+  outline: 1px dashed #73808a;
+}
+
+.mlch-swap-status {
+  padding: 4px 12px 10px;
+  color: #e8ecb8;
+  font: 12px/1.4 system-ui, sans-serif;
+}
+
 @media (min-width: 650px) {
   [data-mlch-hidden] {
     display: none !important;
