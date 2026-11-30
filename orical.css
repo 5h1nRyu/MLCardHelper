@@ -105,6 +105,8 @@
 }
 
 .mlch-panel {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   margin: 0;
   padding: clamp(12px, 1.6vw, 22px);
@@ -112,11 +114,32 @@
   border: 1px solid #3c4740;
   border-top: 4px solid #00883d;
   border-radius: 13px;
-  background: linear-gradient(120deg, transparent 65%, #213128 65% 81%, #23382a 81% 100%)
-    top right / 132px 68px no-repeat #181c1a;
+  background: #181c1a;
   color: #f8fbf8;
   font: 14px/1.5 system-ui, sans-serif;
   overflow-wrap: anywhere;
+}
+
+.mlch-panel::before,
+.mlch-panel::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  z-index: -1;
+  width: min(106px, 36%);
+  height: 61px;
+  pointer-events: none;
+}
+
+.mlch-panel::before {
+  background: #213128;
+  clip-path: polygon(30% 0, 73% 0, 39% 100%, 0 100%);
+}
+
+.mlch-panel::after {
+  background: #23382a;
+  clip-path: polygon(72% 0, 100% 0, 100% 45%, 80% 100%, 38% 100%);
 }
 
 .mlch-panel :is(h2, h3, p) {
@@ -137,7 +160,7 @@
 }
 
 .mlch-symbol,
-.mlch-social {
+.mlch-panel .mlch-social {
   display: inline-grid;
   align-items: center;
   justify-items: center;
@@ -247,7 +270,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  margin-top: 13px;
+  margin-top: 26px;
   font-weight: 650;
 }
 
@@ -259,14 +282,10 @@
   background: #dfe4fe url("data:image/webp;base64,UklGRigFAABXRUJQVlA4IBwFAADQGwCdASpQAFAAPh0MhUGhBXKrIAQAcSgDVAcC+z+ifjpywvKXeTfojT9dn3H8t/8B2gPEm/rP5EdpbzAfq3/s/657w3ot9AD9YusN9BD9pPS59j79kv1j+Av9Of+jdaehW8jexH7b8zqIF1n/a/mA9ivdJf1H8m/yj5AeVXyO/mf+m8FL9Vx7+NX/L+lf/p+W76B/6XuFfyj+f/7PgmzLt/Mbg/Tm+yR7OH4PdrN7yVesM+MVCzM1pWSHb5UKXvPxBee8Q3rZvFTN4TZpuCpMkj+CFgOPpnray51JDMEnLzw3qdF8ywAA/v70o7/yOgqCilfuVjAwhAFl3y+tAZ2i5DvxSkO3NSm2QAQ0+hyCCWKWmvvx8f26OtQrBv0WAM1i3VN3M+ryw2Vm/8kv9Ks+9pqu7bXwXj8WaRB+3k9KoKRr8qlL4xMfbg4lM3YM+XC4nNBRJmQnemHmbupHTt+TOkmX4Dx4Hcvv5nyLBD+9+gytrRqpN65MMz4iiEWDjl/C62+j+LcjxDqkvo45VhR69dxF9v7AzdCsUc33NnaqYapZ+Lf551kUqhgNnew3vcb4+ZuG03lxy/ZWt/h0/cCabn/1GKojJcLts4gyuQK76bm1T3HKRYnqQ/YqviYaT6CeVMskaTVhVW8WDIUGHemQkPo3sYyZ65E0aetqA5DK/ElZYYe8LvvdgyhYptvp1cNNcf6kA4LBhy0SyoLp10UrnPq88vPcJQkgm4vfPvtNj8Sa9VTr1DyFLZ4RlJzvP4P/61ngf5LT9/HT7s35yL/x/+6q37owS/Gr3DTgd2P2YF+6SbKs3GRosp0v7Sy9oR0U3dbn+qk12SaAlzg/+SwCp95CLDcp1k9X0sG13PbMv7PWVty3GXTlPKuLORNVNBf/8FcS3ziPfRk9/tZUkqqq5n+yha3jQwOX+ENc31n+SrPqxdxGJ3jpk0kkX4fpeyhPXvcXWz9s7z/hb19czTR3brve2ieZfSySVAO+oBT+BhajHbkfu19Z0ZuXk/W/mwKuuMaxGm9a5u04MeIOcYS8XGR6GA7h7eIN742S1TboyRtdyi+bkuCNk3iu25lhAmWnQ7X2ralvUYOkCTdYNg8GI0nn61rcZE0R9amy3AgBjZ7Nf/kT2cHigAkL2Qy00a1KfIXc4qwhc4e1TCVMZsrbKoFqhU9qeLcv0/Xw13QVK/mMoYsuC+cpO3zPng0pN5gHWco8NAS/qr4Amn6RuX+kZErTfr2xGeWZC4mAqsq2qhJ/kUflnloF/QRaDRfXs3JZxvEPBeCp8azHHDy+Ic9REC+PyP1OwB3c2qeyC37voYYzUE99H/2m+OcNvSaav2zO3yNrtBGmNjY0MXNkc0WINSIHSXNM0CGI3mhyZz3uIqQlCDHdBOTjPO+sgKWojiCRS0nFUjhk72b83WDnfg9zk5ODLIRF/1yPdS9/b7TJJbntb7WezMuZEGS5n9e99xhKEc/D2HXTGpjkG/GA1hpnf59LPy4tzWtPGLpVvOI5e+QZ0qiwVL6gFmwZ5fS/cQvu/Wm+e3XX3M68yovs24hmxNCDhIlrNahsOmaHEi224qx2v6QKh095rQj1Q/13hYexzweYOyu0lP47hvZ2GrKVkKusqg0bI981nsp2s9IKRIaZvjkhD2eeos+vEJvc8bTDAOlcIcHm7bOs0UI9aP8v4gn0IbXycWE3/ZNTgfI+3fOX4cnKJxu35YKz921mQEzCc5ZMsF5ga5gAAAA=") center / cover no-repeat;
 }
 
-.mlch-social {
+.mlch-panel .mlch-social {
   width: 27px;
   height: 27px;
   color: #cff4da;
-}
-
-.mlch-social:hover {
-  background: #2d4737;
 }
 
 .mlch-social .mlch-icon {

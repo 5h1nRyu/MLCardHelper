@@ -284,6 +284,8 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.equal(home.scheduleReads(), 1);
   const panel = home.document.querySelector(".mlch-sidebar");
   assert.equal(panel.children.length, 1);
+  assert.equal(panel.querySelector(".mlch-feature-text").lastElementChild.textContent,
+    "自动读取官网信息并填入各选手最高倍率卡片");
   const links = panel.querySelectorAll(".mlch-social");
   assert.deepEqual(links.map(link => [link.href, link.target]), [
     ["https://github.com/5h1nRyu", "_blank"],

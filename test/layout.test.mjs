@@ -21,7 +21,9 @@ test("the phone and assistant are centered and fixed controls follow the phone",
         <div class="mvp-select-collapsed-wrapper"></div></div>
       <div id="teleports"><div class="m--popup-base"></div></div>
     </div>
-    ${withSidebar ? '<aside class="mlch-sidebar"></aside>' : ''}`;
+    ${withSidebar ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
+      '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
+      '<button class="mlch-fill">一键填入</button><div class="mlch-author">@5h1nRyu</div></section></aside>' : ''}`;
   const scenarios = [[1200, true], [750, true], [649, true], [375, false], [1200, false]];
   const fixture = `<!doctype html><body><script>
     const wide = ${JSON.stringify(sample(true))};
@@ -37,9 +39,15 @@ test("the phone and assistant are centered and fixed controls follow the phone",
           const node = doc.querySelector(selector);
           return node ? node.getBoundingClientRect().toJSON() : null;
         };
+        const panel = doc.querySelector(".mlch-panel");
+        const decoration = panel && ["::before", "::after"].map(part => {
+          const style = frame.contentWindow.getComputedStyle(panel, part);
+          return { clip: style.clipPath, pointerEvents: style.pointerEvents };
+        });
+        const authorGap = panel && rect(".mlch-author").top - rect(".mlch-fill").bottom;
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
-            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper") });
+            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, authorGap });
       };
       frame.srcdoc = sidebar ? wide : solo;
       document.body.append(frame);
@@ -59,13 +67,20 @@ test("the phone and assistant are centered and fixed controls follow the phone",
     assert.ok(output, "Chrome must report the rendered geometry");
     const results = JSON.parse(Buffer.from(output, "base64").toString("utf8"));
     assert.equal(results.length, scenarios.length);
-    for (const [index, { width, phone, sidebar, fixed, reopen }] of results.entries()) {
+    for (const [index, { width, phone, sidebar, fixed, reopen, decoration, authorGap }] of results.entries()) {
       const [viewport, withSidebar] = scenarios[index];
       const showSidebar = viewport >= 650 && withSidebar;
       const right = showSidebar ? sidebar.right : phone.right;
       assert.equal(Boolean(sidebar?.width), showSidebar);
       assert.ok(Math.abs(phone.left - (width - right)) <= 1, `Unequal margins at ${viewport}px`);
-      if (showSidebar) assert.ok(Math.abs(sidebar.left - phone.right - 16) <= 1);
+      if (showSidebar) {
+        assert.ok(Math.abs(sidebar.left - phone.right - 16) <= 1);
+        assert.equal(authorGap, 26);
+        for (const part of decoration) {
+          assert.match(part.clip, /^polygon\(/);
+          assert.equal(part.pointerEvents, "none");
+        }
+      }
       for (const item of fixed) assert.ok(Math.abs(item.left - phone.left) <= 1);
       assert.ok(Math.abs(fixed.at(-1).right - phone.right) <= 1);
       assert.ok(Math.abs(reopen.right - phone.right + 10) <= 1,

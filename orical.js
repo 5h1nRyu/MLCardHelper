@@ -451,7 +451,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     header.append(symbol("cards"), element("h2", "", "预测助手"));
     panel.append(header);
     const descriptions = [
-      ["bolt", "一键填入", "读取官网对阵信息，自动填入各选手最高倍率卡片"],
+      ["bolt", "一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
       ["filter", "卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"],
       ["swap", "长按换位", "长按已选卡，再点同桌可更换顺位"]
     ];
