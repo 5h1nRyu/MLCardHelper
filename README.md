@@ -45,4 +45,4 @@ node --test
 
 构建后，`dist/MLCardHelper.user.js` 可直接导入 Tampermonkey。`dist/MLCardHelper.meta.js` 用于检查更新。加上 `--extension-zip` 可同时生成扩展包，需要系统安装 `zip`。
 
-分支推送会构建并上传测试包。正式发布时，提高 `manifest.json` 中的版本号，在确认后的提交上推送对应的 `v` 标签，例如 `v0.6.0`。GitHub Actions 校验标签和版本一致，测试通过后把 ZIP、`.user.js` 和 `.meta.js` 一起发布到同一个 GitHub Release。
+分支推送会构建并上传测试包。正式发布时，提高 `manifest.json` 中的版本号，然后推送对应的标签（如 `v0.6.0`），或者向 `main` 推送标题为 `Release v0.6.0` 的提交。GitHub Actions 校验版本并运行测试，把 ZIP、`.user.js` 和 `.meta.js` 一起上传。通过提交发布时，GitHub 会为该提交创建对应标签。

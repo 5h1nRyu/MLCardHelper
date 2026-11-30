@@ -12,19 +12,35 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.package.outputs.release_tag }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
       - name: Build the userscript and extension
+        id: package
+        env:
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           args=(--extension-zip)
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            args+=("--tag=${GITHUB_REF_NAME}")
+          tag=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            version="$(node -p 'require("./manifest.json").version')"
+            subject="${HEAD_COMMIT_MESSAGE%%$'\n'*}"
+            if [[ "$subject" == "Release v$version" ]]; then
+              tag="v$version"
+            fi
+          fi
+          if [[ -n "$tag" ]]; then
+            args+=("--tag=$tag")
           fi
           node scripts/build.mjs "${args[@]}"
           unzip -t dist/MLCardHelper-extension.zip
+          printf 'release_tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
       - name: Verify the release files
         run: node --test
       - uses: actions/upload-artifact@v6
@@ -35,13 +51,13 @@ jobs:
           overwrite: true
 
   release:
-    if: github.ref_type == 'tag'
+    if: needs.build.outputs.release_tag != ''
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: mlcardhelper-release-${{ github.ref }}
+      group: mlcardhelper-release-${{ needs.build.outputs.release_tag }}
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -51,15 +67,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="$RELEASE_TAG"
+          target=(--verify-tag)
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            target=(--target "$GITHUB_SHA")
+            tagged_commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null || true)"
+            if [[ -n "$tagged_commit" && "$tagged_commit" != "$GITHUB_SHA" ]]; then
+              echo "Tag $tag already points to $tagged_commit" >&2
+              exit 1
+            fi
+          fi
           if info="$(gh release view "$tag" --json isDraft,assets)"; then
             if jq -e '.isDraft == false' <<< "$info" >/dev/null; then
               jq -e '[.assets[].name] | contains(["MLCardHelper-extension.zip", "MLCardHelper.meta.js", "MLCardHelper.user.js"])' <<< "$info"
               exit
             fi
           else
-            gh release create "$tag" --verify-tag --generate-notes --draft
+            gh release create "$tag" "${target[@]}" --generate-notes --draft
           fi
           gh release upload "$tag" --clobber \
             dist/MLCardHelper-extension.zip dist/MLCardHelper.meta.js dist/MLCardHelper.user.js
