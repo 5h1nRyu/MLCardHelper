@@ -31,8 +31,20 @@ class Element extends EventTarget {
 
   get isConnected() { return this.id === "html" || Boolean(this.parentNode?.isConnected); }
   get firstElementChild() { return this.children[0]; }
+  get lastElementChild() { return this.children.at(-1); }
   hasAttribute(name) { return this.attributes.has(name); }
   setAttribute(name, value) { this.attributes.set(name, value); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  contains(node) { return this === node || this.children.some(child => child.contains(node)); }
+  matches(selector) {
+    return selector === "#" + this.id || this.className.split(" ").includes(selector.slice(1));
+  }
+  closest(selector) { return this.matches(selector) ? this : this.parentNode?.closest(selector); }
+  querySelectorAll(selector) {
+    return this.children.flatMap(child => [
+      ...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)
+    ]);
+  }
   remove() {
     if (!this.parentNode) return;
     const { children } = this.parentNode;
@@ -64,7 +76,8 @@ class Element extends EventTarget {
 
 function fixture({
   origin = "https://m-league.orical.jp", wide = true, iframe = false, request,
-  desks = ["aTable"], preferences = new Map()
+  desks = ["aTable"], session = new Map(), pathname = "/mvp/mleague",
+  closed = false, hasLineup = true
 } = {}) {
   const document = new EventTarget();
   const html = new Element();
@@ -74,35 +87,70 @@ function fixture({
   nuxt.id = "__nuxt";
   html.append(body);
   body.append(nuxt);
+  const gambles = desks.map((type, index) => ({
+    id: index + 1, date: now, status: closed ? "bet_closed" : "bet_open"
+  }));
+  const people = players.map((player, index) => ({ id: index + 1, name: player.name }));
+  const ownedCard = (personId, rate) => ({
+    id: personId * 10 + rate, amount: 1, card: { id: personId * 10 + rate, personId, rate }
+  });
   const tables = desks.map((type, index) => {
     const table = new Element();
     nuxt.append(table);
+    const slots = players.map((_, rank) => {
+      const node = new Element();
+      node.className = "e2e--mvp-mleague-slot";
+      table.append(node);
+      return { gambleTarget: { target: "mleague_" + ["1st", "2nd", "3rd", "4th"][rank] },
+        cardUser: ownedCard(rank + 1, 1) };
+    });
+    const props = { type, gamble: gambles[index], isReadonly: closed, value: slots, initialSlots: slots };
+    const setupState = { filteredSlots: slots, rarityBonusRatios: {}, calcTotalBonusValue: (_game, card) => card.rate };
+    const updated = [];
     return { component: {
-      type: { name: "OMvpTabContentMleague" },
-      props: { type, gamble: { id: index + 1, date: now } },
-      vnode: { el: table }
+      type: { name: "OMvpTabContentMleague" }, props, setupState, updated,
+      vnode: { el: table },
+      emit(name, value) {
+        assert.equal(name, "update:value");
+        props.value = setupState.filteredSlots = value;
+        updated.push(value);
+      }
     } };
   });
+  let scheduleReads = 0;
+  const $Classes = {
+    Gamble: { request: { async getGambles() { scheduleReads++; return gambles; } } },
+    CardUser: { request: { async getCardUsers({ personId, page }) {
+      return page === 1 ? [ownedCard(personId, 1), ownedCard(personId, 2)] : [];
+    } } },
+    Person: { store: { queryAll: () => people, queryById: id => people.find(person => person.id === id) } },
+    Partner: { store: { queryById: () => ({ currentSeasonId: 2026 }) } }
+  };
+  const config = { globalProperties: { $Classes } };
+  nuxt.__vue_app__ = { config };
   nuxt._vnode = { component: {
     type: { name: "MvpIndex" },
-    setupState: { aTableGamble: {} },
-    appContext: { config: { globalProperties: {} } },
+    setupState: { aTableGamble: {}, partnerUser: { screenName: "fixture" } },
+    appContext: { config },
     subTree: { children: tables }
   } };
+  const navigations = [];
   Object.assign(document, {
     documentElement: html, body, readyState: "loading",
     createElement: () => new Element(),
+    createElementNS: () => new Element(),
     createTextNode: text => Object.assign(new Element(), { textContent: text }),
     getElementById: id => html.querySelector("#" + id),
     querySelector: selector => html.querySelector(selector)
   });
   const pageWindow = Object.assign(new EventTarget(), {
     document, Element, HTMLElement: Element,
-    location: { origin, pathname: "/mvp/mleague" },
+    location: { origin, pathname, assign: path => navigations.push(path) },
     navigator: { userAgent: "Desktop" },
-    localStorage: {
-      getItem: key => preferences.get(key) ?? null,
-      setItem: (key, value) => preferences.set(key, value)
+    sessionStorage: {
+      getItem: key => session.get(key) ?? null,
+      setItem: (key, value) => session.set(key, value),
+      removeItem: key => session.delete(key)
     },
     matchMedia: () => Object.assign(new EventTarget(), { matches: wide })
   });
@@ -112,7 +160,7 @@ function fixture({
   const styles = [];
   const timers = new Map();
   const context = {
-    window: pageWindow, document, unsafeWindow: pageWindow, Event, Element,
+    window: pageWindow, document, unsafeWindow: pageWindow, Event, Element, AbortController,
     MutationObserver: class { observe() {} disconnect() {} },
     GM_addStyle: style => styles.push(style),
     GM_xmlhttpRequest(options) {
@@ -121,7 +169,7 @@ function fixture({
       const lineup = desks.includes("bTable")
         ? { ...games, games: [...games.games, { ...games.games[0], desk: 1 }] }
         : games;
-      const data = options.url.endsWith("games") ? lineup : stats;
+      const data = options.url.endsWith("games") ? (hasLineup ? lineup : { ...games, games: [] }) : stats;
       queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, response: data }));
       return { abort() {} };
     },
@@ -135,7 +183,8 @@ function fixture({
     requestAnimationFrame: callback => frames.push(callback)
   };
   return {
-    context, document, pageWindow, styles, requests, timers,
+    context, document, pageWindow, styles, requests, timers, tables, navigations,
+    scheduleReads: () => scheduleReads,
     load() {
       document.readyState = "interactive";
       document.dispatchEvent(new Event("DOMContentLoaded"));
@@ -147,7 +196,25 @@ function fixture({
       }
     },
     button: () => body.querySelector(".mlch-fill"),
-    notes: () => body.querySelector(".mlch-panel")?.children.at(-2).textContent
+    label: () => body.querySelector(".mlch-fill")?.lastElementChild.textContent,
+    openPicker() {
+      const root = new Element();
+      root.className = "e2e--mvp-select-modal";
+      body.append(root);
+      const cards = [ownedCard(1, 2), ownedCard(99, 2), ownedCard(2, 1)];
+      const instances = cards.map(cardUser => {
+        const el = new Element();
+        root.append(el);
+        return { component: { type: { name: "Card" }, props: { cardUser, card: cardUser.card }, vnode: { el } } };
+      });
+      nuxt._vnode.component.subTree.children.push({ component: {
+        type: { name: "MdMvpSelect" },
+        props: { informationCommon: { isV2: true, gamble: gambles[0] } },
+        setupState: { isUnselectable: cardUser => cardUser.card.rate === 1 },
+        subTree: { children: instances }
+      } });
+      return root.children;
+    }
   };
 }
 
@@ -201,41 +268,88 @@ test("userscript limits its scope to ORICAL top-level pages and leaves narrow pa
   }
 });
 
-test("desk checkboxes default to checked and restore each saved choice", async () => {
-  const options = { preferences: new Map(), desks: ["aTable", "bTable"] };
-  async function open() {
-    const site = fixture(options);
-    runInNewContext(script, site.context);
-    site.load();
-    await site.refresh();
-    return site;
-  }
-  function checkboxes(site) {
-    return site.document.querySelector(".mlch-sidebar").children.map(panel => {
-      assert.equal(panel.querySelector(".mlch-fill").textContent, "一键填入");
-      const overwrite = panel.querySelector(".mlch-check");
-      const filter = panel.querySelector(".mlch-filter").querySelector(".mlch-check");
-      assert.equal(filter.children[1].textContent, "只显示有效卡片");
-      return [overwrite.firstElementChild, filter.firstElementChild];
-    });
-  }
-  const checked = inputs => inputs.map(desk => desk.map(input => input.checked));
-  const first = await open();
-  const inputs = checkboxes(first);
-  assert.deepEqual(checked(inputs), [[true, true], [true, true]]);
+async function open(options) {
+  const site = fixture(options);
+  runInNewContext(script, site.context);
+  site.load();
+  await site.refresh();
+  return site;
+}
 
-  for (const input of [inputs[0][0], inputs[1][1]]) {
-    assert.equal(input.disabled, false);
-    input.checked = false;
-    input.dispatchEvent(new Event("change"));
-  }
-  await first.refresh();
+test("a single assistant carries a user-triggered fill from a site page to both desks", async () => {
+  const session = new Map();
+  const desks = ["aTable", "bTable"];
+  const home = await open({ pathname: "/home", session, desks });
+  assert.equal(home.label(), "一键填入");
+  assert.equal(home.scheduleReads(), 1);
+  const panel = home.document.querySelector(".mlch-sidebar");
+  assert.equal(panel.children.length, 1);
+  const links = panel.querySelectorAll(".mlch-social");
+  assert.deepEqual(links.map(link => [link.href, link.target]), [
+    ["https://github.com/5h1nRyu", "_blank"],
+    ["https://space.bilibili.com/3546925661948276", "_blank"]
+  ]);
+  home.button().dispatchEvent(new Event("click"));
+  await home.refresh();
+  assert.deepEqual(home.navigations, ["/mvp/mleague"]);
+  assert.equal(session.size, 1);
+  assert.equal(home.label(), "正在填入…");
 
-  const reopened = await open();
-  assert.deepEqual(checked(checkboxes(reopened)), [[false, true], [true, false]]);
+  const prediction = await open({ session, desks });
+  assert.equal(session.size, 0);
+  assert.equal(prediction.scheduleReads(), 0);
+  assert.equal(prediction.label(), "一键填入");
+  for (const { component } of prediction.tables) {
+    assert.equal(component.updated.length, 1);
+    assert.deepEqual(Array.from(component.props.value, s => s.cardUser.card.rate), [2, 2, 2, 2]);
+  }
+  const reopened = await open({ session, desks });
+  assert.ok(reopened.tables.every(({ component }) => component.updated.length === 0));
 });
 
-test("stalled Tampermonkey calls are aborted, and the page shows data errors", async () => {
+test("the assistant is disabled with a closed prediction or missing lineup", async () => {
+  for (const pathname of ["/home", "/mvp/mleague"]) {
+    for (const blocked of [{ closed: true }, { hasLineup: false }]) {
+      const site = await open({ pathname, ...blocked });
+      assert.equal(site.button().disabled, true);
+      assert.equal(site.label(), "预测尚未开始");
+      site.button().dispatchEvent(new Event("click"));
+      await site.refresh();
+      assert.equal(site.navigations.length, 0);
+      assert.equal(site.tables[0].component.updated.length, 0);
+    }
+  }
+});
+
+test("prediction inventory auto-filters on lineup and native eligibility", async () => {
+  const site = await open();
+  const cards = site.openPicker();
+  site.pageWindow.dispatchEvent(new Event("popstate"));
+  await site.refresh();
+  assert.deepEqual(cards.map(card => card.hasAttribute("data-mlch-hidden")), [false, true, true]);
+});
+
+test("long press adds only source and target outlines and exchanges same-desk cards", async () => {
+  const site = await open({ wide: false });
+  const [{ component }] = site.tables;
+  const slots = component.vnode.el.children;
+  const dispatch = (type, target, props) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), props);
+    Object.defineProperty(event, "target", { value: target });
+    site.document.dispatchEvent(event);
+  };
+  dispatch("pointerdown", slots[0], { isPrimary: true, button: 0, pointerId: 1 });
+  const [hold] = site.timers.values();
+  hold();
+  assert.deepEqual(slots.map(node => node.attributes.get("data-mlch-swap")), ["source", "target", "target", "target"]);
+  dispatch("pointerup", slots[0], { pointerId: 1 });
+  dispatch("click", slots[0], { detail: 1 });
+  dispatch("click", slots[2], { detail: 1 });
+  assert.deepEqual(Array.from(component.props.value, slot => slot.cardUser.card.personId), [3, 2, 1, 4]);
+  assert.ok(slots.every(slot => !slot.hasAttribute("data-mlch-swap")));
+});
+
+test("stalled Tampermonkey calls leave a disabled button without an error message", async () => {
   let aborted = 0;
   const site = fixture({ request: () => ({ abort() { aborted++; } }) });
   runInNewContext(script, site.context);
@@ -246,11 +360,9 @@ test("stalled Tampermonkey calls are aborted, and the page shows data errors", a
   await setImmediate();
   await site.refresh();
   assert.equal(aborted, 2);
-  assert.match(site.notes(), /阵容读取失败。个人积分读取失败/);
   assert.equal(site.button().disabled, true);
-  const filter = site.document.querySelector(".mlch-filter").querySelector(".mlch-check").firstElementChild;
-  assert.equal(filter.checked, true);
-  assert.equal(filter.disabled, true);
+  assert.equal(site.label(), "预测尚未开始");
+  assert.equal(site.document.querySelector(".mlch-result"), null);
 });
 
 test("extension entry still reads the background bridge and enables selection", async () => {
