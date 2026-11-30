@@ -73,8 +73,8 @@ jobs:
           target=(--verify-tag)
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then
             target=(--target "$GITHUB_SHA")
-            tagged_commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null || true)"
-            if [[ -n "$tagged_commit" && "$tagged_commit" != "$GITHUB_SHA" ]]; then
+            if tagged_commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null)" &&
+              [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
               echo "Tag $tag already points to $tagged_commit" >&2
               exit 1
             fi
