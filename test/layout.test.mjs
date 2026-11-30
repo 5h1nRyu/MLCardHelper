@@ -23,7 +23,7 @@ test("the phone and assistant are centered and fixed controls follow the phone",
     </div>
     ${withSidebar ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
-      '<button class="mlch-fill">一键填入</button><div class="mlch-author">@5h1nRyu</div></section></aside>' : ''}`;
+      '<button class="mlch-fill">一键填入</button><div class="mlch-author">豬頭神龍</div></section></aside>' : ''}`;
   const scenarios = [[1200, true], [750, true], [649, true], [375, false], [1200, false]];
   const fixture = `<!doctype html><body><script>
     const wide = ${JSON.stringify(sample(true))};

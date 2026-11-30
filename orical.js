@@ -452,8 +452,8 @@ function mlchStartCardHelper(window, requestMatchData) {
     panel.append(header);
     const descriptions = [
       ["bolt", "一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
-      ["filter", "卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"],
-      ["swap", "长按换位", "长按已选卡，再点同桌可更换顺位"]
+      ["swap", "长按换位", "长按已选卡片可以更换顺位"],
+      ["filter", "卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
     ];
     for (const [shape, title, description] of descriptions) {
       const feature = element("div", "mlch-feature");
@@ -470,7 +470,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     const author = element("div", "mlch-author");
     const avatar = element("span", "mlch-avatar");
     avatar.setAttribute("aria-hidden", "true");
-    author.append(avatar, element("span", "", "@5h1nRyu"));
+    author.append(avatar, element("span", "", "豬頭神龍"));
     for (const [name, title, url] of [
       ["github", "GitHub", "https://github.com/5h1nRyu"],
       ["bilibili", "Bilibili", "https://space.bilibili.com/3546925661948276"]

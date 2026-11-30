@@ -284,8 +284,13 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.equal(home.scheduleReads(), 1);
   const panel = home.document.querySelector(".mlch-sidebar");
   assert.equal(panel.children.length, 1);
-  assert.equal(panel.querySelector(".mlch-feature-text").lastElementChild.textContent,
-    "自动读取官网信息并填入各选手最高倍率卡片");
+  const features = panel.querySelectorAll(".mlch-feature-text");
+  assert.deepEqual(features.map(feature => feature.children.map(item => item.textContent)), [
+    ["一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
+    ["长按换位", "长按已选卡片可以更换顺位"],
+    ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
+  ]);
+  assert.equal(panel.querySelector(".mlch-author").children[1].textContent, "豬頭神龍");
   const links = panel.querySelectorAll(".mlch-social");
   assert.deepEqual(links.map(link => [link.href, link.target]), [
     ["https://github.com/5h1nRyu", "_blank"],
