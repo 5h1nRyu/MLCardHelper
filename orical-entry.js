@@ -1,0 +1,1 @@
+mlchStartCardHelper(window);

@@ -1,4 +1,9 @@
-(() => {
+function mlchStartCardHelper(window, requestMatchData) {
+  const { document, location, Element, HTMLElement } = window;
+  const root = document.documentElement;
+  if (root.hasAttribute("data-mlch-helper")) return;
+  root.setAttribute("data-mlch-helper", "");
+
   const partnerId = 17;
   const kinds = ["mleague_1st", "mleague_2nd", "mleague_3rd", "mleague_4th"];
   const route = /^\/mvp\/mleague\/?$/;
@@ -449,7 +454,11 @@
       waiting = true;
       lastRequest = now;
       if (match && match.date !== japanDate.format(now)) match = null;
-      document.dispatchEvent(new Event("mlch-request-match-data"));
+      if (requestMatchData) {
+        Promise.resolve().then(requestMatchData).then(receiveMatch, () => receiveMatch(null));
+      } else {
+        document.dispatchEvent(new Event("mlch-request-match-data"));
+      }
     }
 
     const view = predictionView();
@@ -493,15 +502,23 @@
     });
   }
 
-  document.addEventListener("mlch-match-data", event => {
-    try {
-      match = JSON.parse(event.detail);
-    } catch {
-      match = null;
-    }
+  function receiveMatch(data) {
+    match = data;
     waiting = false;
     queueRefresh();
-  });
+  }
+
+  if (!requestMatchData) {
+    document.addEventListener("mlch-match-data", event => {
+      let data = null;
+      try {
+        data = JSON.parse(event.detail);
+      } catch {
+        // Keep the helper available if the extension's data bridge fails.
+      }
+      receiveMatch(data);
+    });
+  }
   document.addEventListener("pointerdown", beginHold, true);
   document.addEventListener("pointermove", moveHold, { capture: true, passive: true });
   document.addEventListener("pointerup", event => {
@@ -532,4 +549,4 @@
   document.addEventListener("visibilitychange", queueRefresh);
   setInterval(() => { if (!document.hidden) queueRefresh(); }, 15000);
   queueRefresh();
-})();
+}

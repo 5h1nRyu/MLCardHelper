@@ -1,0 +1,66 @@
+name: Build and release
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Build the userscript and extension
+        run: |
+          args=(--extension-zip)
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            args+=("--tag=${GITHUB_REF_NAME}")
+          fi
+          node scripts/build.mjs "${args[@]}"
+          unzip -t dist/MLCardHelper-extension.zip
+      - name: Verify the release files
+        run: node --test
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MLCardHelper
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: mlcardhelper-release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: MLCardHelper
+          path: dist
+      - name: Publish both editions to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if info="$(gh release view "$tag" --json isDraft,assets)"; then
+            if jq -e '.isDraft == false' <<< "$info" >/dev/null; then
+              jq -e '[.assets[].name] | contains(["MLCardHelper-extension.zip", "MLCardHelper.meta.js", "MLCardHelper.user.js"])' <<< "$info"
+              exit
+            fi
+          else
+            gh release create "$tag" --verify-tag --generate-notes --draft
+          fi
+          gh release upload "$tag" --clobber \
+            dist/MLCardHelper-extension.zip dist/MLCardHelper.meta.js dist/MLCardHelper.user.js
+          gh release edit "$tag" --draft=false --latest

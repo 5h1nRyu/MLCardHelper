@@ -1,16 +1,26 @@
 # MLCardHelper
 
-在 Chrome 或 Edge 桌面端打开 ORICAL 的 M.LEAGUE 着顺预测，并在原页面预填选手卡牌。
+在桌面 Chrome 或 Edge 的 ORICAL 着顺预测页筛选、预填和交换选手卡牌。扩展版和 Tampermonkey 油猴版共用选卡逻辑，选择其中一种安装即可。
 
-## 安装
+## 安装扩展版
 
-1. 在 [GitHub 仓库](https://github.com/5h1nRyu/MLCardHelper) 下载 ZIP 并解压。
+1. 下载扩展 ZIP 并解压。也可以下载仓库源码，使用包含 `manifest.json` 的目录。[GitHub Releases](https://github.com/5h1nRyu/MLCardHelper/releases)
 2. 打开 `chrome://extensions` 或 `edge://extensions`，开启开发者模式，点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的目录。
 3. 访问 `https://m-league.orical.jp/` 时，扩展会自动开启手机模式。也可以在其他网站点击扩展图标，直接打开 ORICAL 的预测页。使用 ORICAL 原有登录流程即可。
 
 手机模式只在 `m-league.orical.jp` 启用。浏览器在首次发出 ORICAL 页面请求时就提供 Android 标识，扩展也会在 ORICAL 页面脚本运行前提供相同标识。ORICAL 的页面和弹窗位于左侧独立的 390 像素栏，高度跟随浏览器实际内容区域。鼠标和触摸输入由浏览器照常处理。
 
 已安装旧版时，用新版文件覆盖原扩展目录，然后在扩展管理页点击「重新加载」，再刷新 ORICAL 页面。
+
+## 安装油猴版
+
+1. 安装 Tampermonkey。在扩展详情里开启「允许用户脚本」。如果当前浏览器只提供开发者模式，就在扩展管理页开启开发者模式。[Tampermonkey 权限说明](https://www.tampermonkey.net/faq.php?locale=en&q=Q209)
+2. 从正式发布入口安装脚本。如果浏览器直接下载了 `MLCardHelper.user.js`，在 Tampermonkey 管理面板的「实用工具」中从文件导入。首次正式发布前，可以从分支的 GitHub Actions 构建产物下载该文件，也可以用下文的命令生成。[安装 MLCardHelper 油猴版](https://github.com/5h1nRyu/MLCardHelper/releases/latest/download/MLCardHelper.user.js)
+3. 打开 ORICAL。如果站点仍显示桌面端限制，在这个标签页按 `F12`，按 `Ctrl+Shift+M` 打开设备工具栏，选择 Android 手机并刷新。要使用右侧选卡助手，所选设备的视口需至少有 650 CSS 像素宽。可以添加一个宽度为 800 的自定义设备，类型选 Mobile，User-Agent 使用 Android 手机版。长按换位也支持更窄的视口。[Chrome 设备模式说明](https://developer.chrome.com/docs/devtools/device-mode)
+
+油猴版只在 ORICAL 运行，并尝试尽早设置页面可读的手机标识。首次导航的 HTTP 请求头由浏览器发送，因此需要按上面的方式处理站点在加载前就要求手机标识的情况。离开 ORICAL 后，可以关闭该标签页的设备模拟。
+
+在 Tampermonkey 设置里启用脚本更新检查和「自动安装」。正式发布后，Tampermonkey 会定期比较版本号并下载新版。分支构建产物也使用正式发布地址，首次正式发布后可跟随后续版本更新。
 
 ## 选卡
 
@@ -23,3 +33,16 @@
 首发和积分只读取 [M.LEAGUE 官网](https://m-league.jp/)。首发缺失时，该桌的筛选及预填会停用。积分缺失时，该桌仍可按首发筛选，但会停用预填。扩展会在预测页打开期间定期重读数据。
 
 卡库读取和草稿更新使用 ORICAL 网页自身的组件和接口。ORICAL 更新组件结构后，扩展可能需要同步适配。
+
+## 构建和发布
+
+`orical.js`、`orical.css`、`official.mjs` 和页面布局由两版共用。扩展通过后台脚本读取联赛官网，油猴版通过 `GM_xmlhttpRequest` 读取同一接口。`manifest.json` 中的 `version` 同时用作扩展版本和油猴的 `@version`。
+
+```sh
+node scripts/build.mjs
+node --test
+```
+
+构建后，`dist/MLCardHelper.user.js` 可直接导入 Tampermonkey。`dist/MLCardHelper.meta.js` 用于检查更新。加上 `--extension-zip` 可同时生成扩展包，需要系统安装 `zip`。
+
+分支推送会构建并上传测试包。正式发布时，提高 `manifest.json` 中的版本号，在确认后的提交上推送对应的 `v` 标签，例如 `v0.6.0`。GitHub Actions 校验标签和版本一致，测试通过后把 ZIP、`.user.js` 和 `.meta.js` 一起发布到同一个 GitHub Release。

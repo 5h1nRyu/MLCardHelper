@@ -6,12 +6,12 @@ const japanDate = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit"
 });
 
-export function matchDate(value) {
+function matchDate(value) {
   const time = new Date(value);
   return Number.isFinite(time.getTime()) ? japanDate.format(time) : "";
 }
 
-export function normalizeName(value) {
+function normalizeName(value) {
   return typeof value === "string" ? value.normalize("NFKC").replace(/\s/gu, "") : "";
 }
 
@@ -20,7 +20,7 @@ function isCurrent(snapshot) {
     typeof snapshot.season?.id === "string" && Boolean(snapshot.season.phase);
 }
 
-export function makeMatchData(games, stats, date) {
+function makeMatchData(games, stats, date) {
   const validGames = isCurrent(games) && Array.isArray(games.games);
   const validStats = isCurrent(stats) && Array.isArray(stats.stats?.teams) &&
     (!validGames || stats.season.id === games.season.id && stats.season.phase === games.season.phase);
@@ -59,8 +59,8 @@ export function makeMatchData(games, stats, date) {
   return { date, tables, statsReady: scores.size > 0 };
 }
 
-async function fetchOfficial(kind) {
-  const response = await fetch(endpoint + "?kind=" + kind, {
+async function fetchOfficial(url) {
+  const response = await fetch(url, {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
@@ -72,11 +72,16 @@ async function fetchOfficial(kind) {
 
 let pending;
 
-export function getMatchData() {
+function getMatchData(readOfficial = fetchOfficial) {
   if (pending) return pending;
   const date = matchDate(Date.now());
-  pending = Promise.allSettled([fetchOfficial("games"), fetchOfficial("stats")])
+  pending = Promise.allSettled([
+    readOfficial(endpoint + "?kind=games"),
+    readOfficial(endpoint + "?kind=stats")
+  ])
     .then(([games, stats]) => makeMatchData(games.value, stats.value, date))
     .finally(() => { pending = undefined; });
   return pending;
 }
+
+export { getMatchData, makeMatchData, matchDate, normalizeName };
