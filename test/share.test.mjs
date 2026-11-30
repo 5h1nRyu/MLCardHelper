@@ -9,7 +9,7 @@ const chrome = process.env.MLCH_CHROME;
 
 test("sharing exports full-size card art in draft order and falls back to a thumbnail", { skip: !chrome }, async () => {
   const source = readFileSync(new URL("../orical.js", import.meta.url));
-  const html = `<!doctype html><meta charset="utf-8"><div id="__nuxt"></div><script src="/orical.js"></script>
+  const html = `<!doctype html><meta charset="utf-8"><div id="__nuxt"><img class="site-card"></div><script src="/orical.js"></script>
     <script>
     window.addEventListener("error", event => { document.body.dataset.error = event.message; });
     window.requestAnimationFrame = callback => setTimeout(callback, 0);
@@ -79,7 +79,7 @@ test("sharing exports full-size card art in draft order and falls back to a thum
       a.component.props.value = [
         { ...first, cardUser: second.cardUser }, { ...second, cardUser: first.cardUser }
       ];
-      app.append(document.createElement("span"));
+      app.querySelector(".site-card").src = "/fallback.svg";
       await waitFor(() => !image.hidden && image.src !== previous && image.naturalWidth > 0, "updated preview");
       ctx.drawImage(image, 0, 0);
       check(pixel(100, 490) === "20,50,220,255" && pixel(500, 490) === "0,160,50,255",

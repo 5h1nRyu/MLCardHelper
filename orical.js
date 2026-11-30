@@ -268,6 +268,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     });
     endSwap();
     state.table.emit("update:value", draft);
+    queueRefresh();
   }
 
   async function ownedCards(classes, screenName, seasonId, signal, personId) {
@@ -1047,7 +1048,9 @@ function mlchStartCardHelper(window, requestMatchData) {
     }
   }, true);
   window.addEventListener("blur", cancelGesture);
-  new MutationObserver(queueRefresh).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(records => {
+    if (panelPage === "share" || records.some(record => record.type === "childList")) queueRefresh();
+  }).observe(root, { childList: true, subtree: true, characterData: true, attributeFilter: ["src", "srcset"] });
   cardLayout.addEventListener("change", event => {
     if (event.matches) queueRefresh();
     else disableHelper();
