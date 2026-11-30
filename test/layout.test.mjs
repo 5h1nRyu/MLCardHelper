@@ -68,7 +68,8 @@ test("the phone and assistant are centered and fixed controls follow the phone",
       if (showSidebar) assert.ok(Math.abs(sidebar.left - phone.right - 16) <= 1);
       for (const item of fixed) assert.ok(Math.abs(item.left - phone.left) <= 1);
       assert.ok(Math.abs(fixed.at(-1).right - phone.right) <= 1);
-      assert.ok(Math.abs(reopen.right - phone.right + 10) <= 1);
+      assert.ok(Math.abs(reopen.right - phone.right + 10) <= 1,
+        `Reopen control ends at ${reopen.right}px, expected ${phone.right - 10}px at ${viewport}px`);
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });

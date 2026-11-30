@@ -80,7 +80,7 @@
 
 #__nuxt .mvp-select-collapsed-wrapper {
   right: auto;
-  left: calc(var(--mlch-phone-left) + var(--mlch-phone-width) - 10px);
+  left: calc(min(100%, var(--mlch-phone-left) + var(--mlch-phone-width)) - 10px);
   transform: translateX(-100%);
 }
 
