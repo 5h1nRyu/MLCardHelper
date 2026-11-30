@@ -8,9 +8,9 @@ import { pathToFileURL } from "node:url";
 
 const chrome = process.env.MLCH_CHROME;
 
-test("the phone and assistant are centered and fixed controls follow the phone", { skip: !chrome }, () => {
+test("the phone stays centered and fixed controls follow it with the assistant open or closed", { skip: !chrome }, () => {
   const css = readFileSync(new URL("../orical.css", import.meta.url), "utf8");
-  const sample = withSidebar => `<!doctype html><style>
+  const sample = state => `<!doctype html><style>
     body { margin: 0 }
     #__nuxt { height: 900px }
     .e2e--layout-header, .m--popup-base, .o--nav-bar { position: fixed; left: 0; right: 0 }
@@ -21,13 +21,15 @@ test("the phone and assistant are centered and fixed controls follow the phone",
         <div class="mvp-select-collapsed-wrapper"></div></div>
       <div id="teleports"><div class="m--popup-base"></div></div>
     </div>
-    ${withSidebar ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
+    ${state === "open" ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
-      '<button class="mlch-fill">一键填入</button><div class="mlch-author">豬頭神龍</div></section></aside>' : ''}`;
-  const scenarios = [[1200, true], [750, true], [649, true], [375, false], [1200, false]];
+      '<button class="mlch-fill">一键填入</button><div class="mlch-home-actions">更多设置</div></section></aside>' :
+      state === "closed" ? '<aside class="mlch-sidebar" data-mlch-collapsed>' +
+      '<button class="mlch-reopen">展开预测助手</button></aside>' : ''}`;
+  const scenarios = [[1200, "open"], [900, "open"], [899, "open"], [375, "none"],
+    [1200, "none"], [1200, "closed"], [900, "closed"]];
   const fixture = `<!doctype html><body><script>
-    const wide = ${JSON.stringify(sample(true))};
-    const solo = ${JSON.stringify(sample(false))};
+    const pages = ${JSON.stringify(Object.fromEntries(["open", "closed", "none"].map(state => [state, sample(state)])))};
     const scenarios = ${JSON.stringify(scenarios)};
     Promise.all(scenarios.map(([width, sidebar]) => new Promise(resolve => {
       const frame = document.createElement("iframe");
@@ -44,12 +46,12 @@ test("the phone and assistant are centered and fixed controls follow the phone",
           const style = frame.contentWindow.getComputedStyle(panel, part);
           return { clip: style.clipPath, pointerEvents: style.pointerEvents };
         });
-        const authorGap = panel && rect(".mlch-author").top - rect(".mlch-fill").bottom;
+        const actionsGap = panel && rect(".mlch-home-actions").top - rect(".mlch-fill").bottom;
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
-            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, authorGap });
+            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, actionsGap });
       };
-      frame.srcdoc = sidebar ? wide : solo;
+      frame.srcdoc = pages[sidebar];
       document.body.append(frame);
     }))).then(results => {
       document.body.dataset.mlchLayout = btoa(JSON.stringify(results));
@@ -67,15 +69,17 @@ test("the phone and assistant are centered and fixed controls follow the phone",
     assert.ok(output, "Chrome must report the rendered geometry");
     const results = JSON.parse(Buffer.from(output, "base64").toString("utf8"));
     assert.equal(results.length, scenarios.length);
-    for (const [index, { width, phone, sidebar, fixed, reopen, decoration, authorGap }] of results.entries()) {
-      const [viewport, withSidebar] = scenarios[index];
-      const showSidebar = viewport >= 650 && withSidebar;
-      const right = showSidebar ? sidebar.right : phone.right;
+    for (const [index, { width, phone, sidebar, fixed, reopen, decoration, actionsGap }] of results.entries()) {
+      const [viewport, state] = scenarios[index];
+      const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
-      assert.ok(Math.abs(phone.left - (width - right)) <= 1, `Unequal margins at ${viewport}px`);
+      assert.ok(Math.abs(phone.left - (width - phone.right)) <= 1, `Unequal margins at ${viewport}px`);
       if (showSidebar) {
         assert.ok(Math.abs(sidebar.left - phone.right - 16) <= 1);
-        assert.equal(authorGap, 26);
+        assert.ok(sidebar.right <= width - 15, `The assistant overflows at ${viewport}px`);
+      }
+      if (showSidebar && state === "open") {
+        assert.equal(actionsGap, 26);
         for (const part of decoration) {
           assert.match(part.clip, /^polygon\(/);
           assert.equal(part.pointerEvents, "none");

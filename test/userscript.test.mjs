@@ -13,12 +13,13 @@ const nameList = ["内川幸太郎", "滝沢和典", "佐々木寿人", "伊達�
 const players = nameList.map((name, index) => ({ name, playerId: "P" + index, teamId: "T" + index }));
 const format = { mode: "api", stale: false, season: { id: "test", phase: "regular" } };
 const games = { ...format, games: [{ no: 1, desk: 0, date: now, players }] };
-const stats = {
+const standings = {
   ...format,
-  stats: {
-    teams: players.map(({ teamId, name }, index) => ({
-      id: teamId, players: [name], metrics: [{ name: "ポイント", values: [40 - index] }]
-    }))
+  ranking: {
+    teams: players.map(({ teamId }, index) => ({ id: teamId, rank: 4 - index })),
+    groups: [{
+      name: "個人スコア", rows: players.map(({ playerId }, index) => ({ id: playerId, rank: index + 1 }))
+    }]
   }
 };
 
@@ -35,6 +36,10 @@ class Element extends EventTarget {
   hasAttribute(name) { return this.attributes.has(name); }
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
+  toggleAttribute(name, enabled) {
+    if (enabled) this.setAttribute(name, "");
+    else this.removeAttribute(name);
+  }
   contains(node) { return this === node || this.children.some(child => child.contains(node)); }
   matches(selector) {
     return selector === "#" + this.id || this.className.split(" ").includes(selector.slice(1));
@@ -77,7 +82,9 @@ class Element extends EventTarget {
 function fixture({
   origin = "https://m-league.orical.jp", wide = true, iframe = false, request,
   desks = ["aTable"], session = new Map(), pathname = "/mvp/mleague",
-  closed = false, hasLineup = true
+  closed = false, hasLineup = true, hasStandings = true, saved = new Map(),
+  rates = [2, 2, 2, 2], selections = [1, 2, 3, 4],
+  enoughSpaceForCards = wide
 } = {}) {
   const document = new EventTarget();
   const html = new Element();
@@ -102,7 +109,7 @@ function fixture({
       node.className = "e2e--mvp-mleague-slot";
       table.append(node);
       return { gambleTarget: { target: "mleague_" + ["1st", "2nd", "3rd", "4th"][rank] },
-        cardUser: ownedCard(rank + 1, 1) };
+        cardUser: selections[rank] ? ownedCard(selections[rank], 1) : undefined };
     });
     const props = { type, gamble: gambles[index], isReadonly: closed, value: slots, initialSlots: slots };
     const setupState = { filteredSlots: slots, rarityBonusRatios: {}, calcTotalBonusValue: (_game, card) => card.rate };
@@ -121,7 +128,7 @@ function fixture({
   const $Classes = {
     Gamble: { request: { async getGambles() { scheduleReads++; return gambles; } } },
     CardUser: { request: { async getCardUsers({ personId, page }) {
-      return page === 1 ? [ownedCard(personId, 1), ownedCard(personId, 2)] : [];
+      return page === 1 ? [ownedCard(personId, 1), ownedCard(personId, rates[personId - 1])] : [];
     } } },
     Person: { store: { queryAll: () => people, queryById: id => people.find(person => person.id === id) } },
     Partner: { store: { queryById: () => ({ currentSeasonId: 2026 }) } }
@@ -145,14 +152,20 @@ function fixture({
   });
   const pageWindow = Object.assign(new EventTarget(), {
     document, Element, HTMLElement: Element,
-    location: { origin, pathname, assign: path => navigations.push(path) },
+    location: { origin, pathname, href: origin + pathname, assign: path => navigations.push(path) },
     navigator: { userAgent: "Desktop" },
     sessionStorage: {
       getItem: key => session.get(key) ?? null,
       setItem: (key, value) => session.set(key, value),
       removeItem: key => session.delete(key)
     },
-    matchMedia: () => Object.assign(new EventTarget(), { matches: wide })
+    localStorage: {
+      getItem: key => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, value)
+    },
+    matchMedia: query => Object.assign(new EventTarget(), {
+      matches: query.includes("650px") ? enoughSpaceForCards : wide
+    })
   });
   pageWindow.top = iframe ? {} : pageWindow;
   const frames = [];
@@ -169,7 +182,8 @@ function fixture({
       const lineup = desks.includes("bTable")
         ? { ...games, games: [...games.games, { ...games.games[0], desk: 1 }] }
         : games;
-      const data = options.url.endsWith("games") ? (hasLineup ? lineup : { ...games, games: [] }) : stats;
+      const data = options.url.endsWith("games") ? (hasLineup ? lineup : { ...games, games: [] })
+        : hasStandings ? standings : null;
       queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, response: data }));
       return { abort() {} };
     },
@@ -242,7 +256,7 @@ test("userscript initializes once and obtains A-desk lineup and ranking via Tamp
   assert.equal(site.button().disabled, false);
   assert.equal(site.requests.length, 2);
   for (const request of site.requests) {
-    assert.match(request.url, /^https:\/\/m-league\.jp\/api\/mleague\/data\?kind=(games|stats)$/);
+    assert.match(request.url, /^https:\/\/m-league\.jp\/api\/mleague\/data\?kind=(games|ranking)$/);
     assert.equal(request.anonymous, true);
   }
   assert.equal(site.timers.size, 0);
@@ -283,19 +297,23 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.equal(home.label(), "一键填入");
   assert.equal(home.scheduleReads(), 1);
   const panel = home.document.querySelector(".mlch-sidebar");
-  assert.equal(panel.children.length, 1);
+  assert.equal(panel.children.filter(child => !child.hidden).length, 1);
   const features = panel.querySelectorAll(".mlch-feature-text");
   assert.deepEqual(features.map(feature => feature.children.map(item => item.textContent)), [
     ["一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
     ["长按换位", "长按已选卡片可以更换顺位"],
     ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
   ]);
+  const [settings] = panel.querySelector(".mlch-home-actions").children;
+  settings.dispatchEvent(new Event("click"));
   assert.equal(panel.querySelector(".mlch-author").children[1].textContent, "豬頭神龍");
+  assert.equal(panel.querySelector(".mlch-author").parentNode.hidden, false);
   const links = panel.querySelectorAll(".mlch-social");
   assert.deepEqual(links.map(link => [link.href, link.target]), [
     ["https://github.com/5h1nRyu", "_blank"],
     ["https://space.bilibili.com/3546925661948276", "_blank"]
   ]);
+  panel.querySelector(".mlch-header-action").dispatchEvent(new Event("click"));
   home.button().dispatchEvent(new Event("click"));
   await home.refresh();
   assert.deepEqual(home.navigations, ["/mvp/mleague"]);
@@ -334,6 +352,54 @@ test("prediction inventory auto-filters on lineup and native eligibility", async
   site.pageWindow.dispatchEvent(new Event("popstate"));
   await site.refresh();
   assert.deepEqual(cards.map(card => card.hasAttribute("data-mlch-hidden")), [false, true, true]);
+});
+
+test("panel preferences survive reload and exclude already selected players when filling blanks", async () => {
+  const saved = new Map();
+  const site = await open({ saved });
+  const sidebar = site.document.querySelector(".mlch-sidebar");
+  sidebar.querySelector(".mlch-home-actions").children[0].dispatchEvent(new Event("click"));
+  const overwrite = sidebar.querySelector(".mlch-overwrite");
+  assert.equal(overwrite.checked, true);
+  overwrite.checked = false;
+  overwrite.dispatchEvent(new Event("change"));
+  const choices = sidebar.querySelectorAll(".mlch-strategy");
+  assert.deepEqual(choices.map(input => input.parentNode.lastElementChild.textContent),
+    ["按个人排名", "按卡片倍率", "按队伍排名"]);
+  choices[2].checked = true;
+  choices[2].dispatchEvent(new Event("change"));
+  overwrite.parentNode.parentNode.querySelector(".mlch-collapse").dispatchEvent(new Event("click"));
+  assert.equal(sidebar.hasAttribute("data-mlch-collapsed"), true);
+  assert.equal(sidebar.querySelector(".mlch-reopen").hidden, false);
+
+  const reopened = await open({ saved, selections: [3, null, null, null] });
+  const restored = reopened.document.querySelector(".mlch-sidebar");
+  assert.equal(restored.hasAttribute("data-mlch-collapsed"), true);
+  restored.querySelector(".mlch-reopen").dispatchEvent(new Event("click"));
+  assert.equal(restored.hasAttribute("data-mlch-collapsed"), false);
+  assert.equal(restored.querySelector(".mlch-overwrite").checked, false);
+  assert.equal(restored.querySelectorAll(".mlch-strategy")[2].checked, true);
+  reopened.button().dispatchEvent(new Event("click"));
+  await reopened.refresh();
+  const slots = Array.from(reopened.tables[0].component.props.value, slot => slot.cardUser.card);
+  assert.deepEqual(slots.map(card => card.personId), [3, 4, 2, 1]);
+  assert.deepEqual(slots.map(card => card.rate), [1, 2, 2, 2]);
+});
+
+test("card-rate ordering can fill even when the standings request fails", async () => {
+  const site = await open({ hasStandings: false, rates: [2, 4, 3, 5] });
+  assert.equal(site.button().disabled, true);
+  const sidebar = site.document.querySelector(".mlch-sidebar");
+  const rate = sidebar.querySelectorAll(".mlch-strategy")[1];
+  rate.checked = true;
+  rate.dispatchEvent(new Event("change"));
+  await site.refresh();
+  assert.equal(site.button().disabled, false);
+  site.button().dispatchEvent(new Event("click"));
+  await site.refresh();
+  const cards = Array.from(site.tables[0].component.props.value, slot => slot.cardUser.card);
+  assert.deepEqual(cards.map(card => card.personId), [4, 2, 3, 1]);
+  assert.deepEqual(cards.map(card => card.rate), [5, 4, 3, 2]);
 });
 
 test("long press adds only source and target outlines and exchanges same-desk cards", async () => {
@@ -380,8 +446,7 @@ test("extension entry still reads the background bridge and enables selection", 
       date: new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
       }).format(new Date(now)),
-      statsReady: true,
-      tables: [{ lineup: players, rankingReady: true }]
+      tables: [{ lineup: players.map((player, index) => ({ ...player, playerRank: index + 1 })) }]
     });
     site.document.dispatchEvent(match);
   });

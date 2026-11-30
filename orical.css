@@ -1,15 +1,8 @@
 :root {
   --mlch-phone-width: min(390px, 100dvw);
   --mlch-column-gap: 16px;
-  --mlch-sidebar-width: min(340px, calc(100% - var(--mlch-phone-width) - 2 * var(--mlch-column-gap)));
-  --mlch-layout-width: var(--mlch-phone-width);
-  --mlch-phone-left: max(0px, calc((100% - var(--mlch-layout-width)) / 2));
-}
-
-@media (min-width: 650px) {
-  :root:has(body > .mlch-sidebar) {
-    --mlch-layout-width: calc(var(--mlch-phone-width) + var(--mlch-column-gap) + var(--mlch-sidebar-width));
-  }
+  --mlch-phone-left: max(0px, calc((100% - var(--mlch-phone-width)) / 2));
+  --mlch-sidebar-width: min(340px, calc((100% - var(--mlch-phone-width)) / 2 - 2 * var(--mlch-column-gap)));
 }
 
 #mlch-phone {
@@ -98,7 +91,16 @@
   z-index: 100010;
 }
 
-@media (width < 650px) {
+.mlch-sidebar[data-mlch-collapsed] {
+  width: auto;
+  bottom: auto;
+}
+
+.mlch-sidebar [hidden] {
+  display: none !important;
+}
+
+@media (width < 900px) {
   .mlch-sidebar {
     display: none;
   }
@@ -155,6 +157,7 @@
 }
 
 .mlch-header h2 {
+  flex: 1;
   font-size: 22px;
   line-height: 1.25;
 }
@@ -265,12 +268,201 @@
   outline-offset: 2px;
 }
 
+.mlch-header .mlch-header-action,
+.mlch-collapse,
+.mlch-reopen {
+  cursor: pointer;
+}
+
+.mlch-header .mlch-header-action {
+  padding: 0;
+}
+
+.mlch-collapse {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #385443;
+  border-radius: 7px;
+  background: #213229;
+  color: #cff4da;
+}
+
+.mlch-reopen {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid #385443;
+  border-radius: 8px;
+  background: #213229;
+  color: #f8fbf8;
+  font: 650 13px/1.45 system-ui, sans-serif;
+}
+
+.mlch-reopen:focus-visible {
+  outline: 2px solid #88f1aa;
+  outline-offset: -3px;
+}
+
+.mlch-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.mlch-home-actions {
+  margin-top: 26px;
+}
+
+.mlch-panel .mlch-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 4px;
+  border: 1px solid #385443;
+  border-radius: 7px;
+  background: #213229;
+  color: #f8fbf8;
+  font: 650 13px/1.3 system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mlch-panel .mlch-secondary:disabled {
+  border-color: #454e47;
+  background: #343b36;
+  color: #c5cdc7;
+  cursor: default;
+}
+
+.mlch-panel .mlch-copy:not(:disabled) {
+  border-color: #249d56;
+  background: #00883d;
+}
+
+.mlch-coverage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 0;
+  border-bottom: 1px solid #343e37;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.mlch-coverage input {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  flex: 0 0 35px;
+  height: 20px;
+  margin: 0;
+  padding: 0 2px;
+  border: 1px solid #53665b;
+  border-radius: 100px;
+  background: #343b36;
+  cursor: pointer;
+}
+
+.mlch-coverage input:checked {
+  justify-items: end;
+  border-color: #249d56;
+  background: #00883d;
+}
+
+.mlch-coverage input::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f8fbf8;
+}
+
+.mlch-orders {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.mlch-orders legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-weight: 650;
+}
+
+.mlch-order {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 7px;
+  border: 1px solid #385443;
+  border-radius: 7px;
+  background: #202822;
+  cursor: pointer;
+}
+
+.mlch-order:has(:checked) {
+  background: #263d2e;
+}
+
+.mlch-order input {
+  margin: 0;
+  accent-color: #88f1aa;
+}
+
+.mlch-panel input:focus-visible {
+  outline: 2px solid #88f1aa;
+  outline-offset: 2px;
+}
+
+.mlch-share-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  margin: 14px 0 10px;
+  border: 1px solid #3c5746;
+  border-radius: 8px;
+}
+
+.mlch-panel .mlch-share-message {
+  margin: 14px 0 10px;
+  padding: 22px 8px;
+  border: 1px solid #3c5746;
+  border-radius: 8px;
+  background: #122017;
+  color: #bcc8be;
+  text-align: center;
+}
+
+.mlch-share-link {
+  margin-bottom: 10px;
+}
+
+.mlch-panel .mlch-share-status:not(:empty) {
+  margin-top: 7px;
+  color: #bcc8be;
+  font-size: 12px;
+}
+
 .mlch-author {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   margin-top: 26px;
+  padding-top: 12px;
+  border-top: 1px solid #343e37;
   font-weight: 650;
 }
 

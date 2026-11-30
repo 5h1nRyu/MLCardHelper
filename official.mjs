@@ -20,23 +20,23 @@ function isCurrent(snapshot) {
     typeof snapshot.season?.id === "string" && Boolean(snapshot.season.phase);
 }
 
-function makeMatchData(games, stats, date) {
-  const validGames = isCurrent(games) && Array.isArray(games.games);
-  const validStats = isCurrent(stats) && Array.isArray(stats.stats?.teams) &&
-    (!validGames || stats.season.id === games.season.id && stats.season.phase === games.season.phase);
-  const scores = new Map();
-
-  if (validStats) {
-    for (const team of stats.stats.teams) {
-      const points = team.metrics?.find(metric => metric.name === "ポイント")?.values;
-      if (!team.id || !Array.isArray(points) || team.players?.length !== points.length) continue;
-      team.players.forEach((name, index) => {
-        const key = team.id + "/" + normalizeName(name);
-        if (!Number.isFinite(points[index])) return;
-        scores.set(key, scores.has(key) ? null : points[index]);
-      });
-    }
+function ranksOf(rows) {
+  const ranks = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row?.id || !Number.isInteger(row.rank) || row.rank < 1) continue;
+    ranks.set(row.id, ranks.has(row.id) ? null : row.rank);
   }
+  return ranks;
+}
+
+function makeMatchData(games, standings, date) {
+  const validGames = isCurrent(games) && Array.isArray(games.games);
+  const ranking = validGames && isCurrent(standings) &&
+    standings.season.id === games.season.id && standings.season.phase === games.season.phase
+    ? standings.ranking : null;
+  const groups = Array.isArray(ranking?.groups) ? ranking.groups : [];
+  const playerRanks = ranksOf(groups.find(group => group?.name === "個人スコア")?.rows);
+  const teamRanks = ranksOf(ranking?.teams);
 
   const tables = [0, 1].map(desk => {
     const first = validGames
@@ -52,11 +52,13 @@ function makeMatchData(games, stats, date) {
     const lineup = lineupReady ? players.map(player => ({
       id: player.playerId,
       name: player.name,
-      pt: scores.get(player.teamId + "/" + normalizeName(player.name)) ?? null
+      team: player.team ?? "",
+      playerRank: playerRanks.get(player.playerId) ?? null,
+      teamRank: teamRanks.get(player.teamId) ?? null
     })) : [];
-    return { desk, lineup, rankingReady: lineupReady && lineup.every(player => player.pt !== null) };
+    return { desk, lineup };
   });
-  return { date, tables, statsReady: scores.size > 0 };
+  return { date, tables };
 }
 
 async function fetchOfficial(url) {
@@ -77,9 +79,9 @@ function getMatchData(readOfficial = fetchOfficial) {
   const date = matchDate(Date.now());
   pending = Promise.allSettled([
     readOfficial(endpoint + "?kind=games"),
-    readOfficial(endpoint + "?kind=stats")
+    readOfficial(endpoint + "?kind=ranking")
   ])
-    .then(([games, stats]) => makeMatchData(games.value, stats.value, date))
+    .then(([games, standings]) => makeMatchData(games.value, standings.value, date))
     .finally(() => { pending = undefined; });
   return pending;
 }

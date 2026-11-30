@@ -8,7 +8,9 @@ function mlchStartCardHelper(window, requestMatchData) {
   const kinds = ["mleague_1st", "mleague_2nd", "mleague_3rd", "mleague_4th"];
   const predictionPath = "/mvp/mleague";
   const route = /^\/mvp\/mleague\/?$/;
+  const preferencesKey = "mlcardhelper:preferences";
   const pendingKey = "mlcardhelper:pending-fill";
+  const pendingShareKey = "mlcardhelper:pending-share";
   const pendingDuration = 45000;
   const slotSelector = ".e2e--mvp-mleague-slot";
   const holdMs = 500;
@@ -19,7 +21,14 @@ function mlchStartCardHelper(window, requestMatchData) {
   const nameKey = name => typeof name === "string"
     ? name.normalize("NFKC").replace(/\s/gu, "").replace(/髙/gu, "高")
     : "";
-  const wideLayout = window.matchMedia("(min-width: 650px)");
+  const cardLayout = window.matchMedia("(min-width: 650px)");
+  const wideLayout = window.matchMedia("(min-width: 900px)");
+  const strategies = [
+    ["playerRank", "按个人排名"],
+    ["cardRate", "按卡片倍率"],
+    ["teamRank", "按队伍排名"]
+  ];
+  const preferences = readPreferences();
   const sidebar = element("aside", "mlch-sidebar");
   sidebar.setAttribute("aria-label", "预测助手");
   let hiddenCards = new Set();
@@ -28,7 +37,12 @@ function mlchStartCardHelper(window, requestMatchData) {
   let waiting = false;
   let scheduled = false;
   let activeFill;
-  const button = createPanel();
+  let panelPage = restoreSharePage();
+  const panel = createPanel();
+  let shareKey = "";
+  let shareRender;
+  let shareImageUrl = "";
+  let shareBlob;
   let queuedFillUntil = restorePendingFill();
   let navigating = false;
   if (queuedFillUntil) setTimeout(queueRefresh, queuedFillUntil - Date.now());
@@ -39,6 +53,44 @@ function mlchStartCardHelper(window, requestMatchData) {
   let press;
   let swapMode;
   let ignoreHoldClick = false;
+
+  function readPreferences() {
+    let saved;
+    try {
+      saved = JSON.parse(window.localStorage.getItem(preferencesKey));
+    } catch {
+      // This page can still use the defaults if browser storage is unavailable.
+    }
+    return {
+      overwrite: saved?.overwrite !== false,
+      strategy: strategies.some(([key]) => key === saved?.strategy) ? saved.strategy : "playerRank",
+      collapsed: saved?.collapsed === true
+    };
+  }
+
+  function setPreference(key, value) {
+    preferences[key] = value;
+    try {
+      window.localStorage.setItem(preferencesKey, JSON.stringify(preferences));
+    } catch {
+      // Keep the choice for this page if browser storage is unavailable.
+    }
+    queueRefresh();
+  }
+
+  function restoreSharePage() {
+    if (route.test(location.pathname)) {
+      try {
+        if (window.sessionStorage.getItem(pendingShareKey)) {
+          window.sessionStorage.removeItem(pendingShareKey);
+          return "share";
+        }
+      } catch {
+        // The share page can also be opened from the prediction page.
+      }
+    }
+    return "home";
+  }
 
   function visit(vnode, callback) {
     if (!vnode || typeof vnode !== "object") return;
@@ -90,7 +142,7 @@ function mlchStartCardHelper(window, requestMatchData) {
   }
 
   function cardName(classes, card) {
-    const person = card?.personId ? classes?.Person?.store.queryById(card.personId) : null;
+    const person = card?.personId ? classes?.Person?.store?.queryById(card.personId) : null;
     return nameKey(person?.name ?? card?.person?.name);
   }
 
@@ -238,11 +290,24 @@ function mlchStartCardHelper(window, requestMatchData) {
     throw new Error("无法确认卡库分页已读完");
   }
 
-  function fillContext(view, table) {
+  function canRank(data, strategy = preferences.strategy) {
+    return data?.lineup?.length === 4 && (strategy === "cardRate" ||
+      data.lineup.every(player => Number.isInteger(player[strategy]) && player[strategy] > 0));
+  }
+
+  function canFillTable(table, options = preferences) {
+    return !table.props.isReadonly && isOpen(table.props.gamble) &&
+      canRank(officialTable(table), options.strategy);
+  }
+
+  function hasSelection(slot) {
+    return Boolean(slot?.cardUser?.id || slot?.personId);
+  }
+
+  function fillContext(view, table, options = preferences) {
     if (!view.page || view.modal || view.page.setupState.isUpserting || table.isUnmounted ||
-      table.props.isReadonly || !isOpen(table.props.gamble)) return null;
+      !canFillTable(table, options)) return null;
     const data = officialTable(table);
-    if (!data?.rankingReady) return null;
     const { gamble, value: original, initialSlots } = table.props;
     const classes = classesOf(view.page);
     const screenName = view.page.setupState.partnerUser?.screenName;
@@ -258,48 +323,60 @@ function mlchStartCardHelper(window, requestMatchData) {
 
   function readyTables(view) {
     if (view.page?.setupState.isGamblesLoading || view.page?.setupState.peopleLoaded === false) return [];
-    const available = view.tables.filter(table => !table.props.isReadonly &&
-      isOpen(table.props.gamble) && officialTable(table)?.rankingReady);
-    const ready = available.map(table => fillContext(view, table));
+    const ready = view.tables.filter(table => canFillTable(table)).map(table => fillContext(view, table));
     return ready.every(Boolean) ? ready : [];
   }
 
   async function fill({ table, original, initialSlots, gamble, positions, data, classes, screenName, seasonId, ratios, bonus },
-    signal) {
-    const ranked = [...data.lineup].sort((a, b) => b.pt - a.pt);
+    signal, options) {
+    const openPositions = options.overwrite ? positions : positions.filter(slot => !hasSelection(slot));
+    if (!openPositions.length) return;
+    const preserved = positions.filter(slot => !openPositions.includes(slot));
+    const preservedIds = new Set(preserved.map(slot => slot.cardUser?.card?.personId ?? slot.personId));
+    const preservedNames = new Set(preserved.map(slot => cardName(classes, slot.cardUser?.card)));
+    const initialIds = new Set([...initialSlots, ...positions].map(slot => slot.cardUser?.id));
     const roster = classes.Person.store.queryAll?.(() => true);
     const people = Array.isArray(roster) ? roster : [];
     const readCards = personId => ownedCards(classes, screenName, seasonId, signal, personId);
     let collection;
-    const candidates = await Promise.all(ranked.map(async player => {
+    const candidates = await Promise.all(data.lineup.map(async player => {
       const key = nameKey(player.name);
+      if (preservedNames.has(key)) return null;
       const personIds = new Set(people.filter(person => person?.id && nameKey(person.name) === key)
         .map(person => person.id));
+      if ([...personIds].some(id => preservedIds.has(id))) return null;
+      let cards;
       if (personIds.size) {
-        const cards = (await Promise.all([...personIds].map(readCards))).flat();
-        return { key, cards };
+        cards = (await Promise.all([...personIds].map(readCards))).flat();
+      } else {
+        // A card can identify its player even when the prediction page's roster is missing that record.
+        collection ??= readCards();
+        cards = (await collection).filter(userCard => cardName(classes, userCard.card) === key);
       }
-      // A card can identify its player even when the prediction page's roster is missing that record.
-      collection ??= readCards();
-      const cards = (await collection).filter(userCard => cardName(classes, userCard.card) === key);
-      return { key, cards };
+      if (cards.some(userCard => preservedIds.has(userCard.card?.personId))) return null;
+      const rankedCards = cards.filter(card =>
+        openPositions.some(slot => eligible(classes, card, slot.gambleTarget, seasonId, initialIds)))
+        .map(card => ({ card, rate: Number(bonus(gamble, card.card, ratios)) }))
+        .filter(({ rate }) => Number.isFinite(rate) && rate > 0)
+        .sort((a, b) => b.rate - a.rate || a.card.card.id - b.card.card.id);
+      return { player, key, rankedCards };
     }));
 
     signal.throwIfAborted();
-    const current = fillContext(predictionView(), table);
+    const current = fillContext(predictionView(), table, options);
     if (!route.test(location.pathname) || !current || current.gamble.id !== gamble.id ||
       current.original !== original || current.data !== data) return;
 
-    const initialIds = new Set([...initialSlots, ...positions].map(slot => slot.cardUser?.id));
+    const ranked = candidates.filter(Boolean).sort((a, b) => options.strategy === "cardRate"
+      ? (b.rankedCards[0]?.rate ?? 0) - (a.rankedCards[0]?.rate ?? 0)
+      : a.player[options.strategy] - b.player[options.strategy]);
     const replacements = new Map();
     const movedNames = new Set();
     const movedPersonIds = new Set();
-    for (const [index, slot] of positions.entries()) {
-      const player = candidates[index];
-      const best = player?.cards.filter(card => eligible(classes, card, slot.gambleTarget, seasonId, initialIds))
-        .map(card => ({ card, rate: Number(bonus(gamble, card.card, ratios)) }))
-        .filter(candidate => Number.isFinite(candidate.rate) && candidate.rate > 0)
-        .sort((a, b) => b.rate - a.rate || a.card.card.id - b.card.card.id)[0];
+    for (const [index, slot] of openPositions.entries()) {
+      const player = ranked[index];
+      const best = player?.rankedCards.find(({ card }) =>
+        !movedPersonIds.has(card.card.personId) && eligible(classes, card, slot.gambleTarget, seasonId, initialIds));
       if (!best) continue;
       replacements.set(slot, best.card);
       movedNames.add(player.key);
@@ -309,7 +386,8 @@ function mlchStartCardHelper(window, requestMatchData) {
     const updated = original.map(slot => {
       if (replacements.has(slot)) return { ...slot, cardUser: replacements.get(slot), personId: undefined };
       const card = slot.cardUser?.card;
-      if (positions.includes(slot) && (movedPersonIds.has(card?.personId) || movedNames.has(cardName(classes, card)))) {
+      if (options.overwrite && positions.includes(slot) &&
+        (movedPersonIds.has(card?.personId ?? slot.personId) || movedNames.has(cardName(classes, card)))) {
         return { ...slot, cardUser: undefined, personId: undefined };
       }
       return slot;
@@ -320,16 +398,17 @@ function mlchStartCardHelper(window, requestMatchData) {
 
   async function fillTables(tables) {
     const job = new AbortController();
+    const options = { ...preferences };
     activeFill = job;
     cancelGesture();
     queueRefresh();
     try {
       for (const { table, gamble } of tables) {
         if (job.signal.aborted || !route.test(location.pathname)) break;
-        const context = fillContext(predictionView(), table);
+        const context = fillContext(predictionView(), table, options);
         if (!context || context.gamble.id !== gamble.id) continue;
         try {
-          await fill(context, job.signal);
+          await fill(context, job.signal, options);
         } catch (error) {
           if (!job.signal.aborted) console.debug("MLCardHelper", error);
         }
@@ -386,12 +465,12 @@ function mlchStartCardHelper(window, requestMatchData) {
   function canFillFromHere() {
     // ORICAL reports the opening of the first desk as the site's prediction state.
     return isOpen(schedules[0]) &&
-      schedules.some((gamble, desk) => isOpen(gamble) && match?.tables?.[desk]?.rankingReady);
+      schedules.some((gamble, desk) => isOpen(gamble) && canRank(match?.tables?.[desk]));
   }
 
   function checkOutsideSchedule() {
     const date = match?.date;
-    if (!match?.tables?.some(table => table.rankingReady) || checkingSchedule ||
+    if (!match?.tables?.some(table => table.lineup.length === 4) || checkingSchedule ||
       (lastScheduleDate === date && Date.now() - lastScheduleRequest < 60000)) return;
     const classes = classesOf();
     if (!classes?.Gamble?.request?.getGambles) return;
@@ -423,7 +502,13 @@ function mlchStartCardHelper(window, requestMatchData) {
       cards: "M8 7h12v14H8z M5 17H4V3h12v1 M12 15h4",
       bolt: "M13 2 5 14h6l-1 8 9-12h-6z",
       filter: "M3 4h18l-7 8v6l-4 2v-8z",
-      swap: "M3 8h17l-4-4 M21 16H4l4 4"
+      swap: "M3 8h17l-4-4 M21 16H4l4 4",
+      back: "M20 12H4l6-6 M4 12l6 6",
+      settings: "M4 7h16 M4 17h16 M8 4v6 M16 14v6",
+      share: "M14 4h6v6 M20 4l-9 9 M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
+      collapse: "M9 5l7 7-7 7",
+      download: "M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4",
+      copy: "M8 8h12v12H8z M5 16H4V4h12v1"
     };
     const brands = {
       github: "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12",
@@ -445,11 +530,59 @@ function mlchStartCardHelper(window, requestMatchData) {
     return wrapper;
   }
 
-  function createPanel() {
-    const panel = element("section", "mlch-panel");
+  function action(className, shape, label, handler, iconOnly = false) {
+    const button = element("button", className);
+    button.type = "button";
+    button.append(icon(shape));
+    if (iconOnly) {
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    } else {
+      button.append(element("span", "", label));
+    }
+    button.addEventListener("click", handler);
+    return button;
+  }
+
+  function openPanel(page) {
+    panelPage = page;
+    renderPanel();
+    if (page === "home") {
+      panel.homeFocus?.focus?.();
+    } else {
+      panel.pages[page].firstElementChild.firstElementChild.focus?.();
+    }
+    queueRefresh();
+  }
+
+  function renderPanel() {
+    sidebar.toggleAttribute("data-mlch-collapsed", preferences.collapsed);
+    panel.toggle.hidden = !preferences.collapsed;
+    for (const [page, section] of Object.entries(panel.pages)) {
+      section.hidden = preferences.collapsed || page !== panelPage;
+    }
+  }
+
+  function changeCollapsed(collapsed) {
+    setPreference("collapsed", collapsed);
+    renderPanel();
+    if (collapsed) panel.toggle.focus?.();
+    else panel.pages[panelPage].firstElementChild.lastElementChild.focus?.();
+  }
+
+  function pageSection(title, home = false) {
+    const section = element("section", "mlch-panel");
     const header = element("header", "mlch-header");
-    header.append(symbol("cards"), element("h2", "", "预测助手"));
-    panel.append(header);
+    const leading = home ? symbol("cards") :
+      action("mlch-symbol mlch-header-action", "back", "返回预测助手", () => openPanel("home"), true);
+    header.append(leading, element("h2", "", title),
+      action("mlch-collapse", "collapse", "收起预测助手", () => changeCollapsed(true), true));
+    section.append(header);
+    return section;
+  }
+
+  function createPanel() {
+    const home = pageSection("预测助手", true);
     const descriptions = [
       ["bolt", "一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
       ["swap", "长按换位", "长按已选卡片可以更换顺位"],
@@ -460,13 +593,45 @@ function mlchStartCardHelper(window, requestMatchData) {
       const text = element("div", "mlch-feature-text");
       text.append(element("h3", "", title), element("p", "", description));
       feature.append(symbol(shape), text);
-      panel.append(feature);
+      home.append(feature);
     }
-    const button = element("button", "mlch-fill");
-    button.type = "button";
-    button.disabled = true;
-    button.append(icon("bolt"), element("span", "", "预测尚未开始"));
-    button.addEventListener("click", startFill);
+    const fillButton = action("mlch-fill", "bolt", "预测尚未开始", startFill);
+    fillButton.disabled = true;
+    const settings = pageSection("更多设置");
+    const share = pageSection("分享预测");
+    const settingsButton = action("mlch-secondary", "settings", "更多设置", () => {
+      panel.homeFocus = settingsButton;
+      openPanel("settings");
+    });
+    const shareButton = action("mlch-secondary", "share", "分享预测", () => {
+      panel.homeFocus = shareButton;
+      openPanel("share");
+    });
+    const actions = element("div", "mlch-actions mlch-home-actions");
+    actions.append(settingsButton, shareButton);
+    home.append(fillButton, actions);
+
+    const coverage = element("label", "mlch-coverage");
+    const overwrite = element("input", "mlch-overwrite");
+    overwrite.type = "checkbox";
+    overwrite.checked = preferences.overwrite;
+    overwrite.addEventListener("change", () => setPreference("overwrite", overwrite.checked));
+    coverage.append(element("span", "", "覆盖原有卡片"), overwrite);
+    const orders = element("fieldset", "mlch-orders");
+    orders.append(element("legend", "", "排序策略"));
+    for (const [key, label] of strategies) {
+      const option = element("label", "mlch-order");
+      const input = element("input", "mlch-strategy");
+      input.type = "radio";
+      input.name = "mlch-strategy";
+      input.value = key;
+      input.checked = key === preferences.strategy;
+      input.addEventListener("change", () => { if (input.checked) setPreference("strategy", key); });
+      option.append(input, element("span", "", label));
+      orders.append(option);
+    }
+    settings.append(coverage, orders);
+
     const author = element("div", "mlch-author");
     const avatar = element("span", "mlch-avatar");
     avatar.setAttribute("aria-hidden", "true");
@@ -484,9 +649,254 @@ function mlchStartCardHelper(window, requestMatchData) {
       link.append(icon(name));
       author.append(link);
     }
-    panel.append(button, author);
-    sidebar.append(panel);
-    return button;
+    settings.append(author);
+
+    const preview = element("img", "mlch-share-preview");
+    preview.alt = "着顺预测分享图";
+    preview.hidden = true;
+    const message = element("p", "mlch-share-message", "还没有可分享的预测");
+    message.setAttribute("role", "status");
+    const link = element("a", "mlch-secondary mlch-share-link", "打开预测页");
+    link.href = predictionPath;
+    link.hidden = true;
+    link.addEventListener("click", () => {
+      try {
+        window.sessionStorage.setItem(pendingShareKey, "1");
+      } catch {
+        // Opening the prediction page remains useful without storage.
+      }
+    });
+    const shareActions = element("div", "mlch-actions");
+    const save = action("mlch-secondary mlch-save", "download", "另存图片", savePrediction);
+    const copy = action("mlch-secondary mlch-copy", "copy", "复制图片", copyPrediction);
+    copy.disabled = save.disabled = true;
+    const status = element("p", "mlch-share-status");
+    status.setAttribute("role", "status");
+    shareActions.append(save, copy);
+    share.append(preview, message, link, shareActions, status);
+    const toggle = action("mlch-reopen", "cards", "展开预测助手", () => changeCollapsed(false));
+    sidebar.append(toggle, home, settings, share);
+    return { pages: { home, settings, share }, fillButton, toggle, preview, message, link, save, copy, status };
+  }
+
+  function predictionForShare(view) {
+    const classes = classesOf(view.page);
+    const matches = [];
+    for (const table of view.tables) {
+      const { gamble, value } = table.props;
+      if (!Array.isArray(value)) continue;
+      const date = new Date(gamble.date);
+      if (!Number.isFinite(date.getTime())) continue;
+      const lineup = officialTable(table)?.lineup ?? [];
+      const { rarityBonusRatios, calcTotalBonusValue } = table.setupState;
+      const slots = kinds.map(kind => {
+        const card = value.find(slot => slot.gambleTarget?.target === kind)?.cardUser?.card;
+        if (!card?.id) return null;
+        const person = classes?.Person?.store?.queryById(card.personId) ?? card.person;
+        const name = person?.name ?? "";
+        const team = lineup.find(player => nameKey(player.name) === nameKey(name))?.team ??
+          person?.units?.[0]?.name ?? "";
+        const rate = typeof calcTotalBonusValue === "function" && rarityBonusRatios
+          ? Number(calcTotalBonusValue(gamble, card, rarityBonusRatios)) : null;
+        return {
+          name: name || card.name || "",
+          team,
+          rate: Number.isFinite(rate) && rate > 0 ? rate : null,
+          image: card.frontimage || "",
+          thumbnail: card.frontimageThumbnail || ""
+        };
+      });
+      if (slots.some(Boolean)) matches.push({ desk: deskOf(table), date: japanDate.format(date), slots });
+    }
+    return matches.sort((a, b) => a.desk - b.desk);
+  }
+
+  function closeShareImage() {
+    if (shareImageUrl) window.URL.revokeObjectURL(shareImageUrl);
+    shareImageUrl = "";
+    shareBlob = undefined;
+    panel.preview.hidden = true;
+    panel.preview.removeAttribute("src");
+    panel.save.disabled = panel.copy.disabled = true;
+  }
+
+  function clearShare() {
+    if (!shareKey) return;
+    shareKey = "";
+    shareRender = undefined;
+    closeShareImage();
+  }
+
+  function showShareMessage(text) {
+    if (panel.message.textContent !== text) panel.message.textContent = text;
+    panel.message.hidden = !text;
+  }
+
+  function refreshShare(view, onPrediction) {
+    const matches = onPrediction ? predictionForShare(view) : [];
+    const key = JSON.stringify([onPrediction, matches]);
+    if (key === shareKey) return;
+    shareKey = key;
+    const render = shareRender = {};
+    closeShareImage();
+    panel.status.textContent = "";
+    panel.link.hidden = onPrediction;
+    if (!matches.length) {
+      showShareMessage(onPrediction ? "还没有可分享的预测" : "请在预测页查看当前选卡");
+      return;
+    }
+    showShareMessage("正在生成分享图…");
+    renderShareImage(matches).then(blob => {
+      if (shareRender !== render) return;
+      shareImageUrl = window.URL.createObjectURL(blob);
+      shareBlob = blob;
+      panel.preview.src = shareImageUrl;
+      panel.preview.hidden = false;
+      panel.save.disabled = false;
+      panel.copy.disabled = !window.navigator.clipboard?.write || !window.ClipboardItem;
+      showShareMessage("");
+    }).catch(() => {
+      if (shareRender === render) showShareMessage("分享图生成失败，请重新打开分享页");
+    });
+  }
+
+  function loadArtwork(url) {
+    const src = new window.URL(url, location.href);
+    if (src.protocol !== "https:" && src.origin !== location.origin) {
+      return Promise.reject(new Error("未知的卡面地址"));
+    }
+    const isVideo = /\.(?:mp4|webm)$/i.test(src.pathname);
+    const media = document.createElement(isVideo ? "video" : "img");
+    media.crossOrigin = "anonymous";
+    if (isVideo) {
+      media.preload = "auto";
+      media.muted = true;
+      media.playsInline = true;
+    }
+    return new Promise((resolve, reject) => {
+      const release = () => {
+        if (!isVideo) return;
+        media.removeAttribute("src");
+        media.load();
+      };
+      const finish = ok => {
+        clearTimeout(timer);
+        if (ok) {
+          resolve({
+            media, release,
+            width: isVideo ? media.videoWidth : media.naturalWidth,
+            height: isVideo ? media.videoHeight : media.naturalHeight
+          });
+        } else {
+          media.removeAttribute("src");
+          if (isVideo) media.load();
+          reject(new Error("卡面加载失败"));
+        }
+      };
+      const timer = setTimeout(() => finish(false), 8000);
+      media.addEventListener(isVideo ? "loadeddata" : "load", () => finish(true), { once: true });
+      media.addEventListener("error", () => finish(false), { once: true });
+      media.src = src.href;
+    });
+  }
+
+  async function cardArtwork(slot) {
+    if (!slot) return null;
+    for (const url of new Set([slot.image, slot.thumbnail])) {
+      if (!url) continue;
+      try {
+        const asset = await loadArtwork(url);
+        if (asset.width && asset.height) return asset;
+        asset.release();
+      } catch {
+        // Try ORICAL's thumbnail when the original cannot be loaded.
+      }
+    }
+    return null;
+  }
+
+  async function renderShareImage(matches) {
+    await document.fonts?.ready;
+    const rows = await Promise.all(matches.map(match => Promise.all(match.slots.map(cardArtwork))));
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 240 + matches.length * 752;
+    const ctx = canvas.getContext("2d");
+    const font = 'system-ui, "Noto Sans CJK JP", "Microsoft YaHei", sans-serif';
+    const text = (value, x, y, size, color, weight = 500, maxWidth = 1480) => {
+      ctx.font = weight + " " + size + "px " + font;
+      ctx.fillStyle = color;
+      ctx.fillText(value, x, y, maxWidth);
+    };
+    const rectangle = (x, y, width, height, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, width, height);
+    };
+    try {
+      rectangle(0, 0, canvas.width, canvas.height, "#122017");
+      rectangle(0, 0, canvas.width, 10, "#00883d");
+      text("M.LEAGUE", 60, 69, 25, "#91caa3", 650);
+      text("我的着顺预测", 60, 128, 51, "#f5fbf6", 700);
+      ctx.textAlign = "right";
+      text(matches[0].date, 1540, 75, 30, "#ceded1");
+      ctx.textAlign = "left";
+      for (const [row, match] of matches.entries()) {
+        const top = 158 + row * 752;
+        rectangle(60, top, 1480, 2, "#3c5746");
+        text(match.desk ? "B 桌" : "A 桌", 60, top + 49, 37, "#f5fbf6", 700);
+        if (match.date !== matches[0].date) {
+          ctx.textAlign = "right";
+          text(match.date, 1540, top + 48, 28, "#ceded1");
+          ctx.textAlign = "left";
+        }
+        match.slots.forEach((slot, index) => {
+          const x = 60 + index * 376;
+          const y = top + 108;
+          text(index + 1 + " 位", x, y - 15, 28, "#f5fbf6", 650);
+          const asset = rows[row][index];
+          if (asset) {
+            const scale = Math.min(352 / asset.width, 515 / asset.height);
+            const width = asset.width * scale;
+            const height = asset.height * scale;
+            ctx.drawImage(asset.media, x + (352 - width) / 2, y + (515 - height) / 2, width, height);
+          } else {
+            rectangle(x, y, 352, 515, "#21342a");
+            text(slot ? "卡面暂不可用" : "未选卡", x + 24, y + 270, 28, "#b7c8bd");
+          }
+          if (!slot) return;
+          text(slot.name, x, y + 554, 32, "#f5fbf6", 700, 352);
+          text(slot.team, x, y + 589, 23, "#c2d0c5", 500, 352);
+          if (slot.rate) text(slot.rate.toFixed(2) + " 倍", x, y + 621, 27, "#f4dc84", 650);
+        });
+      }
+      rectangle(60, canvas.height - 75, 1480, 2, "#3c5746");
+      ctx.textAlign = "right";
+      text("MLCardHelper", 1540, canvas.height - 33, 25, "#b7c8bd", 550);
+      return await new Promise((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("分享图生成失败")), "image/png");
+      });
+    } finally {
+      for (const row of rows) for (const asset of row) asset?.release();
+    }
+  }
+
+  function savePrediction() {
+    if (!shareImageUrl) return;
+    const link = document.createElement("a");
+    link.href = shareImageUrl;
+    link.download = "MLCardHelper-" + japanDate.format(new Date()) + ".png";
+    link.click();
+  }
+
+  async function copyPrediction() {
+    if (!shareBlob || panel.copy.disabled) return;
+    const blob = shareBlob;
+    try {
+      await window.navigator.clipboard.write([new window.ClipboardItem({ "image/png": blob })]);
+      if (shareBlob === blob) panel.status.textContent = "已复制图片";
+    } catch {
+      if (shareBlob === blob) panel.status.textContent = "复制失败，可另存图片";
+    }
   }
 
   function filterModal(view) {
@@ -527,6 +937,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     activeFill?.abort();
     activeFill = undefined;
     queuedFillUntil = 0;
+    clearShare();
     sidebar.remove();
     for (const card of hiddenCards) card.removeAttribute("data-mlch-hidden");
     hiddenCards.clear();
@@ -540,7 +951,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     } else if (swapMode && !currentSwap()) {
       endSwap();
     }
-    if (!wideLayout.matches) {
+    if (!cardLayout.matches) {
       disableHelper();
       return;
     }
@@ -572,10 +983,21 @@ function mlchStartCardHelper(window, requestMatchData) {
 
     const busy = Boolean(activeFill || navigating || queuedFillUntil);
     const enabled = predictionPage ? tables.length > 0 : canFillFromHere();
+    const button = panel.fillButton;
     button.disabled = busy || !enabled;
     const label = busy ? "正在填入…" : enabled ? "一键填入" : "预测尚未开始";
     if (button.lastElementChild.textContent !== label) button.lastElementChild.textContent = label;
-    if (document.body && !sidebar.isConnected) document.body.append(sidebar);
+    if (wideLayout.matches && document.body) {
+      renderPanel();
+      if (!sidebar.isConnected) document.body.append(sidebar);
+    } else {
+      sidebar.remove();
+    }
+    if (wideLayout.matches && panelPage === "share" && !preferences.collapsed) {
+      refreshShare(view, predictionPage);
+    } else {
+      clearShare();
+    }
   }
 
   function queueRefresh() {
@@ -626,10 +1048,11 @@ function mlchStartCardHelper(window, requestMatchData) {
   }, true);
   window.addEventListener("blur", cancelGesture);
   new MutationObserver(queueRefresh).observe(document.documentElement, { childList: true, subtree: true });
-  wideLayout.addEventListener("change", event => {
+  cardLayout.addEventListener("change", event => {
     if (event.matches) queueRefresh();
     else disableHelper();
   });
+  wideLayout.addEventListener("change", queueRefresh);
   window.addEventListener("popstate", queueRefresh);
   document.addEventListener("visibilitychange", queueRefresh);
   setInterval(() => { if (!document.hidden) queueRefresh(); }, 15000);
