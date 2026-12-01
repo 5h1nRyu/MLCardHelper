@@ -454,6 +454,7 @@ function mlchStartCardHelper(window, requestMatchData) {
   }
 
   function startShare() {
+    if (panel.shareButton.disabled) return;
     if (route.test(location.pathname)) {
       openPanel("share");
       return;
@@ -618,6 +619,7 @@ function mlchStartCardHelper(window, requestMatchData) {
       panel.homeFocus = shareButton;
       startShare();
     });
+    shareButton.disabled = true;
     const actions = element("div", "mlch-actions mlch-home-actions");
     actions.append(settingsButton, shareButton);
     homeContent.append(fillButton, actions);
@@ -679,7 +681,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     const toggle = action("mlch-reopen", null, "预测助手", () => changeCollapsed(false));
     toggle.setAttribute("aria-expanded", "false");
     sidebar.append(toggle, home, settings, share);
-    return { pages: { home, settings, share }, fillButton, toggle, preview, message, save, copy, status };
+    return { pages: { home, settings, share }, fillButton, shareButton, toggle, preview, message, save, copy, status };
   }
 
   function predictionForShare(view) {
@@ -986,10 +988,10 @@ function mlchStartCardHelper(window, requestMatchData) {
 
     const busy = Boolean(activeFill || navigating || queuedFillUntil);
     const enabled = predictionPage ? tables.length > 0 : canFillFromHere();
-    const button = panel.fillButton;
-    button.disabled = busy || !enabled;
+    const { fillButton, shareButton } = panel;
+    fillButton.disabled = shareButton.disabled = busy || !enabled;
     const label = busy ? "正在填入…" : enabled ? "一键填入" : "预测尚未开始";
-    if (button.lastElementChild.textContent !== label) button.lastElementChild.textContent = label;
+    if (fillButton.lastElementChild.textContent !== label) fillButton.lastElementChild.textContent = label;
     if (wideLayout.matches && document.body) {
       renderPanel();
       if (!sidebar.isConnected) document.body.append(sidebar);

@@ -319,6 +319,7 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.deepEqual(home.navigations, ["/mvp/mleague"]);
   assert.equal(session.size, 1);
   assert.equal(home.label(), "正在填入…");
+  assert.equal(panel.querySelector(".mlch-home-actions").children[1].disabled, true);
 
   const prediction = await open({ session, desks });
   assert.equal(session.size, 0);
@@ -336,20 +337,26 @@ test("the assistant is disabled with a closed prediction or missing lineup", asy
   for (const pathname of ["/home", "/mvp/mleague"]) {
     for (const blocked of [{ closed: true }, { hasLineup: false }]) {
       const site = await open({ pathname, ...blocked });
+      const shareButton = site.document.querySelector(".mlch-home-actions").children[1];
       assert.equal(site.button().disabled, true);
+      assert.equal(shareButton.disabled, true);
       assert.equal(site.label(), "预测尚未开始");
       site.button().dispatchEvent(new Event("click"));
+      shareButton.dispatchEvent(new Event("click"));
       await site.refresh();
       assert.equal(site.navigations.length, 0);
       assert.equal(site.tables[0].component.updated.length, 0);
+      assert.equal(site.document.querySelector(".mlch-share-message").closest(".mlch-panel").hidden, true);
     }
   }
 });
 
 test("sharing navigates directly to the prediction page and restores the share panel once", async () => {
   const session = new Map();
-  const home = await open({ pathname: "/home", session, closed: true });
-  home.document.querySelector(".mlch-home-actions").children[1].dispatchEvent(new Event("click"));
+  const home = await open({ pathname: "/home", session });
+  const shareButton = home.document.querySelector(".mlch-home-actions").children[1];
+  assert.equal(shareButton.disabled, false);
+  shareButton.dispatchEvent(new Event("click"));
   assert.deepEqual(home.navigations, ["/mvp/mleague"]);
   assert.equal(session.size, 1);
 
@@ -408,13 +415,16 @@ test("panel preferences survive reload and exclude already selected players when
 
 test("card-rate ordering can fill even when the standings request fails", async () => {
   const site = await open({ hasStandings: false, rates: [2, 4, 3, 5] });
+  const shareButton = site.document.querySelector(".mlch-home-actions").children[1];
   assert.equal(site.button().disabled, true);
+  assert.equal(shareButton.disabled, true);
   const sidebar = site.document.querySelector(".mlch-sidebar");
   const rate = sidebar.querySelectorAll(".mlch-strategy")[1];
   rate.checked = true;
   rate.dispatchEvent(new Event("change"));
   await site.refresh();
   assert.equal(site.button().disabled, false);
+  assert.equal(shareButton.disabled, false);
   site.button().dispatchEvent(new Event("click"));
   await site.refresh();
   const cards = Array.from(site.tables[0].component.props.value, slot => slot.cardUser.card);

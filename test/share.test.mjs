@@ -21,19 +21,28 @@ test("sharing exports full-size card art in draft order and falls back to a thum
     const first = makeSlot("1st", 1, "/original.svg", "/wrong.svg");
     const second = makeSlot("2nd", 2, "/missing.svg", "/fallback.svg");
     const third = makeSlot("3rd", 3, "/fallback.svg", "/wrong.svg");
-    const table = (type, slots) => ({ component: {
-      type: { name: "OMvpTabContentMleague" },
-      props: { type, gamble: { id: type, date, status: "bet_open" }, value: slots },
-      setupState: { rarityBonusRatios: {}, calcTotalBonusValue: () => 1.5 },
-      subTree: {}
-    } });
+    const ranks = ["1st", "2nd", "3rd", "4th"];
+    const table = (type, selected) => {
+      const slots = ranks.map(rank => selected.find(slot => slot.gambleTarget.target === "mleague_" + rank) ??
+        { gambleTarget: { target: "mleague_" + rank } });
+      return { component: {
+        type: { name: "OMvpTabContentMleague" },
+        props: { type, gamble: { id: type, date, status: "bet_open" }, value: slots, initialSlots: slots },
+        setupState: { rarityBonusRatios: {}, calcTotalBonusValue: () => 1.5 },
+        subTree: {}
+      } };
+    };
     const a = table("aTable", [first, second]);
     const b = table("bTable", [third]);
     const app = document.getElementById("__nuxt");
     app._vnode = { component: {
-      type: { name: "MvpIndex" }, setupState: { aTableGamble: {} },
+      type: { name: "MvpIndex" }, setupState: { aTableGamble: {}, partnerUser: { screenName: "fixture" } },
       appContext: { config: { globalProperties: {
-        $Classes: { Person: { store: { queryById: id => ({ name: "选手" + id }) } } }
+        $Classes: {
+          Person: { store: { queryById: id => ({ name: "选手" + id }) } },
+          Partner: { store: { queryById: () => ({ currentSeasonId: 1 }) } },
+          CardUser: { request: { getCardUsers: async () => [] } }
+        }
       } } },
       subTree: { children: [b, a] }
     } };
@@ -54,8 +63,15 @@ test("sharing exports full-size card art in draft order and falls back to a thum
       throw new Error("Timed out: " + step + " " + message);
     };
     (async () => {
-      mlchStartCardHelper(window, async () => null);
-      (await waitFor(() => document.querySelector(".mlch-home-actions button:nth-child(2)"), "open")).click();
+      const japanDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
+      });
+      const lineup = ranks.map((_, index) => ({ name: "选手" + (index + 1), playerRank: index + 1 }));
+      mlchStartCardHelper(window, async () => ({
+        date: japanDate.format(new Date(date)), tables: [{ lineup }, { lineup }]
+      }));
+      const shareButton = await waitFor(() => document.querySelector(".mlch-home-actions button:nth-child(2):enabled"), "open");
+      shareButton.click();
       const image = document.querySelector(".mlch-share-preview");
       await waitFor(() => !image.hidden && image.naturalWidth > 0, "preview");
       check(image.naturalWidth === 1600 && image.naturalHeight === 1744, "PNG dimensions");
@@ -77,7 +93,8 @@ test("sharing exports full-size card art in draft order and falls back to a thum
 
       const previous = image.src;
       a.component.props.value = [
-        { ...first, cardUser: second.cardUser }, { ...second, cardUser: first.cardUser }
+        { ...first, cardUser: second.cardUser }, { ...second, cardUser: first.cardUser },
+        ...a.component.props.value.slice(2)
       ];
       app.querySelector(".site-card").src = "/fallback.svg";
       await waitFor(() => !image.hidden && image.src !== previous && image.naturalWidth > 0, "updated preview");
