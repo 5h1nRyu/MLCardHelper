@@ -50,6 +50,8 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   let lastScheduleDate = "";
   let lastScheduleRequest = 0;
   let checkingSchedule = false;
+  let rosterRequest;
+  let rosterPeople = new Map();
   let press;
   let swapMode;
   let ignoreHoldClick = false;
@@ -127,9 +129,13 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     return properties?.$Classes ?? properties?.$nuxt?.$Classes;
   }
 
+  function cardPerson(classes, card) {
+    const id = card?.personId ?? card?.person?.id;
+    return rosterPeople.get(id) ?? (id ? classes?.Person?.store?.queryById?.(id) : null) ?? card?.person;
+  }
+
   function cardName(classes, card) {
-    const person = card?.personId ? classes?.Person?.store?.queryById(card.personId) : null;
-    return nameKey(person?.name ?? card?.person?.name);
+    return nameKey(cardPerson(classes, card)?.name) || nameKey(card?.person?.name);
   }
 
   function eligible(classes, userCard, target, seasonId, initialIds) {
@@ -139,7 +145,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     if (userCard.pendingTradeAmount >= userCard.amount && !initialIds.has(userCard.id)) return false;
     if (target.gamblableType === "Person") return card.personId === target.gamblableId;
     if (target.gamblableType === "Unit") {
-      const person = classes.Person.store.queryById(card.personId);
+      const person = cardPerson(classes, card);
       return Boolean(person?.units?.some(unit => unit.id === target.unit?.id));
     }
     return !target.gamblableType;
@@ -277,6 +283,31 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     throw new Error("无法确认卡库分页已读完");
   }
 
+  async function readRoster(personApi) {
+    const people = new Map();
+    for (let page = 1; ; page += 1) {
+      const rows = await personApi.getPeople({ partnerId, activeType: "all", per: 100, page });
+      if (!Array.isArray(rows)) throw new Error("选手目录返回格式有变");
+      if (!rows.length) return people;
+      const previousSize = people.size;
+      for (const person of rows) {
+        if (person?.id && nameKey(person.name)) people.set(person.id, person);
+      }
+      if (people.size === previousSize) return people;
+    }
+  }
+
+  function loadRoster(classes) {
+    const personApi = classes?.Person?.request;
+    if (typeof personApi?.getPeople !== "function") return;
+    rosterRequest ??= readRoster(personApi).then(people => {
+      rosterPeople = people;
+    }, error => {
+      console.debug("MLCardHelper", error);
+    }).finally(queueRefresh);
+    return rosterRequest;
+  }
+
   function canRank(data, strategy = preferences.strategy) {
     return data?.lineup?.length === 4 && (strategy === "cardRate" ||
       data.lineup.every(player => Number.isInteger(player[strategy]) && player[strategy] > 0));
@@ -318,12 +349,14 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     signal, options) {
     const openPositions = options.overwrite ? positions : positions.filter(slot => !hasSelection(slot));
     if (!openPositions.length) return;
+    await loadRoster(classes);
+    signal.throwIfAborted();
     const preserved = positions.filter(slot => !openPositions.includes(slot));
     const preservedIds = new Set(preserved.map(slot => slot.cardUser?.card?.personId ?? slot.personId));
     const preservedNames = new Set(preserved.map(slot => cardName(classes, slot.cardUser?.card)));
     const initialIds = new Set([...initialSlots, ...positions].map(slot => slot.cardUser?.id));
-    const roster = classes.Person.store.queryAll?.(() => true);
-    const people = Array.isArray(roster) ? roster : [];
+    const cachedPeople = classes.Person.store.queryAll?.(() => true);
+    const people = [...rosterPeople.values(), ...(Array.isArray(cachedPeople) ? cachedPeople : [])];
     const readCards = personId => ownedCards(classes, screenName, seasonId, signal, personId);
     let collection;
     const candidates = await Promise.all(data.lineup.map(async player => {
@@ -335,8 +368,9 @@ function mlchStartCardHelper(window, requestMatchData, version) {
       let cards;
       if (personIds.size) {
         cards = (await Promise.all([...personIds].map(readCards))).flat();
-      } else {
-        // A card can identify its player even when the prediction page's roster is missing that record.
+      }
+      if (!cards?.length) {
+        // A card can identify a player missing from the roster or from a per-person inventory response.
         collection ??= readCards();
         cards = (await collection).filter(userCard => cardName(classes, userCard.card) === key);
       }
@@ -710,7 +744,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
       const slots = kinds.map(kind => {
         const card = value.find(slot => slot.gambleTarget?.target === kind)?.cardUser?.card;
         if (!card?.id) return null;
-        const person = classes?.Person?.store?.queryById(card.personId) ?? card.person;
+        const person = cardPerson(classes, card);
         const name = person?.name ?? "";
         const team = lineup.find(player => nameKey(player.name) === nameKey(name))?.team ??
           person?.units?.[0]?.name ?? "";
@@ -936,7 +970,9 @@ function mlchStartCardHelper(window, requestMatchData, version) {
             !(node instanceof HTMLElement) || !modalRoot.contains(node)) return;
           const selected = modal.setupState.selectedCards?.some(card => card.id === props.card.id);
           const cardUser = props.cardUser && { ...props.cardUser, card: props.card };
-          if (!lineup.has(cardName(classes, props.card)) || !cardUser?.amount ||
+          const name = cardName(classes, props.card);
+          if (!name && cardUser?.amount) loadRoster(classes);
+          if (!lineup.has(name) || !cardUser?.amount ||
             (!selected && nativeEligibility(cardUser))) {
             nextHidden.add(node);
           }

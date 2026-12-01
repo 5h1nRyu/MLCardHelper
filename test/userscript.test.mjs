@@ -204,7 +204,7 @@ function fixture({
     requestAnimationFrame: callback => frames.push(callback)
   };
   return {
-    context, document, pageWindow, styles, requests, timers, tables, navigations,
+    context, document, pageWindow, styles, requests, timers, tables, navigations, $Classes, people, ownedCard,
     scheduleReads: () => scheduleReads,
     load() {
       document.readyState = "interactive";
@@ -395,6 +395,63 @@ test("prediction inventory auto-filters on lineup and native eligibility", async
   site.pageWindow.dispatchEvent(new Event("popstate"));
   await site.refresh();
   assert.deepEqual(cards.map(card => card.hasAttribute("data-mlch-hidden")), [false, true, true]);
+});
+
+test("prediction loads missing people and searches cards under both ORICAL profiles", async () => {
+  const site = await open({ desks: ["aTable", "bTable"] });
+  const { $Classes, people, ownedCard } = site;
+  const [current, ...others] = people;
+  const old = { ...current, id: 41 };
+  const rosterPages = [[old, ...others], [current], []];
+  const requestedPages = [];
+  const requestedPeople = new Set();
+  $Classes.Person.store.queryAll = () => [old, ...others];
+  $Classes.Person.store.queryById = id => $Classes.Person.store.queryAll().find(person => person.id === id);
+  $Classes.Person.request = { async getPeople({ page }) {
+    requestedPages.push(page);
+    return rosterPages[page - 1];
+  } };
+  const inventory = $Classes.CardUser.request.getCardUsers;
+  $Classes.CardUser.request.getCardUsers = params => {
+    requestedPeople.add(params.personId);
+    if (params.personId === old.id) return params.page === 1 ? [ownedCard(old.id, 3)] : [];
+    if (params.personId === current.id) return params.page === 1 ? [ownedCard(current.id, 5)] : [];
+    return inventory(params);
+  };
+  site.button().dispatchEvent(new Event("click"));
+  await site.refresh();
+  assert.deepEqual(requestedPages, [1, 2, 3]);
+  assert.ok(requestedPeople.has(old.id));
+  assert.ok(requestedPeople.has(current.id));
+  for (const { component } of site.tables) {
+    assert.equal(component.props.value[0].cardUser.card.personId, current.id);
+    assert.equal(component.props.value[0].cardUser.card.rate, 5);
+  }
+});
+
+test("inventory filtering uses the complete roster when card profiles are missing from the page cache", async () => {
+  const site = await open();
+  const { $Classes, people } = site;
+  $Classes.Person.store.queryById = () => undefined;
+  $Classes.Person.request = { async getPeople({ page }) { return page === 1 ? people : []; } };
+  const cards = site.openPicker();
+  site.pageWindow.dispatchEvent(new Event("popstate"));
+  await site.refresh();
+  assert.deepEqual(cards.map(card => card.hasAttribute("data-mlch-hidden")), [false, true, true]);
+});
+
+test("auto-fill falls back to the collection when a per-player lookup returns no cards", async () => {
+  const site = await open();
+  const { $Classes, ownedCard } = site;
+  const inventory = $Classes.CardUser.request.getCardUsers;
+  $Classes.CardUser.request.getCardUsers = params => {
+    if (params.personId === 1) return [];
+    if (params.personId === undefined) return params.page === 1 ? [ownedCard(1, 5)] : [];
+    return inventory(params);
+  };
+  site.button().dispatchEvent(new Event("click"));
+  await site.refresh();
+  assert.equal(site.tables[0].component.props.value[0].cardUser.card.rate, 5);
 });
 
 test("panel preferences survive reload and exclude already selected players when filling blanks", async () => {

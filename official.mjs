@@ -12,7 +12,7 @@ function matchDate(value) {
 }
 
 function normalizeName(value) {
-  return typeof value === "string" ? value.normalize("NFKC").replace(/\s/gu, "") : "";
+  return typeof value === "string" ? value.normalize("NFKC").replace(/\s/gu, "").replace(/髙/gu, "高") : "";
 }
 
 function isCurrent(snapshot) {
