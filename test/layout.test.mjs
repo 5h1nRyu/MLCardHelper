@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const chrome = process.env.MLCH_CHROME;
 
-test("the phone stays centered and fixed controls follow it with the assistant open or closed", { skip: !chrome }, () => {
+test("the phone stays centered and the assistant fits its content", { skip: !chrome }, () => {
   const css = readFileSync(new URL("../orical.css", import.meta.url), "utf8");
   const features = [
     ["一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
@@ -69,6 +69,9 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         const meta = panel && rect(".mlch-home-meta");
         const author = panel && rect(".mlch-author");
         const settings = panel && rect(".mlch-settings-button");
+        const featureGap = panel && rect(".mlch-fill").top - rect(".mlch-feature:last-child").bottom;
+        const descriptionLineHeight = panel && frame.contentWindow
+          .getComputedStyle(panel.querySelector(".mlch-feature p")).lineHeight;
         const panels = Array.from(doc.querySelectorAll(".mlch-panel"));
         const footers = [];
         const scrolls = [];
@@ -88,7 +91,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
             rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, meta, author, settings,
-          panelHeights, shareActions, scrolls, footers, version });
+          panelHeights, shareActions, scrolls, footers, version, featureGap, descriptionLineHeight });
       };
       frame.srcdoc = pages[sidebar];
       document.body.append(frame);
@@ -110,7 +113,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
       const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, panelHeights,
-        shareActions, scrolls, footers, version } = result;
+        shareActions, scrolls, footers, version, featureGap, descriptionLineHeight } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
@@ -122,13 +125,18 @@ test("the phone stays centered and fixed controls follow it with the assistant o
       if (showSidebar && state === "open") {
         assert.equal(settings.right, meta.right);
         assert.ok(settings.left >= author.right + 7);
-        assert.deepEqual(panelHeights, Array(3).fill(Math.min(400, height - 32)));
+        assert.ok(panelHeights.every(panelHeight => panelHeight <= height - 32));
         assert.equal(footers.length, 2);
         assert.ok(footers.every(gap => gap >= 12 && gap <= 23));
         assert.equal(footers[0], footers[1]);
         assert.equal(version.label.left, version.footer.left);
         assert.equal(version.value.left - version.label.right, 6);
-        if (height >= 432) assert.deepEqual(scrolls.slice(0, 2), [false, false]);
+        if (height === 720) {
+          assert.deepEqual(scrolls.slice(0, 2), [false, false]);
+          assert.equal(featureGap, 8);
+          assert.equal(descriptionLineHeight, "18px");
+          assert.ok(panelHeights.slice(0, 2).every(panelHeight => panelHeight < 480));
+        }
         assert.ok(scrolls[2]);
         assert.ok(shareActions.bottom <= sidebar.bottom);
         for (const part of decoration) {
