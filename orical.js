@@ -24,9 +24,10 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   const cardLayout = window.matchMedia("(min-width: 650px)");
   const wideLayout = window.matchMedia("(min-width: 900px)");
   const strategies = [
-    ["playerRank", "按个人排名"],
-    ["cardRate", "按卡片倍率"],
-    ["teamRank", "按队伍排名"]
+    ["playerRank", "选手排名排序"],
+    ["teamRank", "队伍排名排序"],
+    ["cardRate", "卡片倍率排序"],
+    ["random", "随机排序"]
   ];
   const preferences = readPreferences();
   const sidebar = element("aside", "mlch-sidebar");
@@ -37,6 +38,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   let waiting = false;
   let scheduled = false;
   let activeFill;
+  // Finish share navigation already started by an older installed version.
   let panelPage = restorePending(pendingShareKey) ? "share" : "home";
   const panel = createPanel();
   let shareKey = "";
@@ -309,7 +311,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   }
 
   function canRank(data, strategy = preferences.strategy) {
-    return data?.lineup?.length === 4 && (strategy === "cardRate" ||
+    return data?.lineup?.length === 4 && (strategy === "cardRate" || strategy === "random" ||
       data.lineup.every(player => Number.isInteger(player[strategy]) && player[strategy] > 0));
   }
 
@@ -388,9 +390,17 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     if (!route.test(location.pathname) || !current || current.gamble.id !== gamble.id ||
       current.original !== original || current.data !== data) return;
 
-    const ranked = candidates.filter(Boolean).sort((a, b) => options.strategy === "cardRate"
-      ? (b.rankedCards[0]?.rate ?? 0) - (a.rankedCards[0]?.rate ?? 0)
-      : a.player[options.strategy] - b.player[options.strategy]);
+    const ranked = candidates.filter(Boolean);
+    if (options.strategy === "random") {
+      for (let index = ranked.length - 1; index > 0; index -= 1) {
+        const drawn = Math.floor(Math.random() * (index + 1));
+        [ranked[index], ranked[drawn]] = [ranked[drawn], ranked[index]];
+      }
+    } else {
+      ranked.sort((a, b) => options.strategy === "cardRate"
+        ? (b.rankedCards[0]?.rate ?? 0) - (a.rankedCards[0]?.rate ?? 0)
+        : a.player[options.strategy] - b.player[options.strategy]);
+    }
     const replacements = new Map();
     const movedNames = new Set();
     const movedPersonIds = new Set();
@@ -487,26 +497,6 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     queueRefresh();
   }
 
-  function startShare() {
-    if (panel.shareButton.disabled) return;
-    if (route.test(location.pathname)) {
-      openPanel("share");
-      return;
-    }
-    try {
-      window.sessionStorage.setItem(pendingShareKey, String(Date.now() + pendingDuration));
-    } catch {
-      const router = predictionRouter();
-      if (router) {
-        Promise.resolve().then(() => router.push(predictionPath)).then(() => {
-          if (route.test(location.pathname)) openPanel("share");
-        }, queueRefresh);
-        return;
-      }
-    }
-    location.assign(predictionPath);
-  }
-
   function canFillFromHere() {
     // ORICAL reports the opening of the first desk as the site's prediction state.
     return isOpen(schedules[0]) &&
@@ -550,7 +540,6 @@ function mlchStartCardHelper(window, requestMatchData, version) {
       swap: "M3 8h17l-4-4 M21 16H4l4 4",
       back: "M20 12H4l6-6 M4 12l6 6",
       settings: "M4 7h16 M4 17h16 M8 4v6 M16 14v6",
-      share: "M14 4h6v6 M20 4l-9 9 M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
       download: "M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4",
       copy: "M8 8h12v12H8z M5 16H4V4h12v1"
     };
@@ -592,7 +581,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     panelPage = page;
     renderPanel();
     if (page === "home") {
-      panel.homeFocus?.focus?.();
+      panel.settingsButton.focus?.();
     } else {
       panel.pages[page].firstElementChild.firstElementChild.focus?.();
     }
@@ -653,20 +642,8 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     fillButton.disabled = true;
     const { section: settings, content: settingsContent } = pageSection("更多设置");
     const { section: share, content: shareContent } = pageSection("分享预测");
-    const settingsButton = action("mlch-secondary", "settings", "更多设置", () => {
-      panel.homeFocus = settingsButton;
-      openPanel("settings");
-    });
-    const shareButton = action("mlch-secondary", "share", "分享预测", () => {
-      panel.homeFocus = shareButton;
-      startShare();
-    });
-    shareButton.disabled = true;
-    const actions = element("div", "mlch-actions mlch-home-actions");
-    actions.append(settingsButton, shareButton);
-    const homeFooter = element("footer", "mlch-home-footer");
-    homeFooter.append(fillButton, actions);
-    home.append(homeFooter);
+    const settingsButton = action("mlch-symbol mlch-settings-button", "settings", "更多设置",
+      () => openPanel("settings"), true);
 
     const coverage = element("label", "mlch-coverage");
     const overwrite = element("input", "mlch-overwrite");
@@ -706,8 +683,14 @@ function mlchStartCardHelper(window, requestMatchData, version) {
       link.append(icon(name));
       author.append(link);
     }
+    const homeMeta = element("div", "mlch-home-meta");
+    homeMeta.append(author, settingsButton);
+    const homeFooter = element("footer", "mlch-home-footer");
+    homeFooter.append(fillButton, homeMeta);
+    home.append(homeFooter);
+
     const settingsFooter = element("footer", "mlch-settings-footer");
-    settingsFooter.append(author);
+    settingsFooter.append(element("span", "mlch-version-label", "当前版本"));
     if (version) settingsFooter.append(element("span", "mlch-version", "v" + version));
     settings.append(settingsFooter);
 
@@ -728,7 +711,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     const toggle = action("mlch-reopen", null, "预测助手", () => changeCollapsed(false));
     toggle.setAttribute("aria-expanded", "false");
     sidebar.append(toggle, home, settings, share);
-    return { pages: { home, settings, share }, fillButton, shareButton, toggle, preview, message, save, copy, status };
+    return { pages: { home, settings, share }, fillButton, settingsButton, toggle, preview, message, save, copy, status };
   }
 
   function predictionForShare(view) {
@@ -1037,8 +1020,8 @@ function mlchStartCardHelper(window, requestMatchData, version) {
 
     const busy = Boolean(activeFill || navigating || queuedFillUntil);
     const enabled = predictionPage ? tables.length > 0 : canFillFromHere();
-    const { fillButton, shareButton } = panel;
-    fillButton.disabled = shareButton.disabled = busy || !enabled;
+    const { fillButton } = panel;
+    fillButton.disabled = busy || !enabled;
     const label = busy ? "正在填入…" : enabled ? "一键填入" : "预测尚未开始";
     if (fillButton.lastElementChild.textContent !== label) fillButton.lastElementChild.textContent = label;
     if (wideLayout.matches && document.body) {

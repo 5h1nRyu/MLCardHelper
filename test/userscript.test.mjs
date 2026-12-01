@@ -321,23 +321,31 @@ test("a single assistant carries a user-triggered fill from a site page to both 
     ["长按换位", "长按已选卡片可以更换顺位"],
     ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
   ]);
-  const [settings] = panel.querySelector(".mlch-home-actions").children;
-  settings.dispatchEvent(new Event("click"));
+  const settings = panel.querySelector(".mlch-settings-button");
+  assert.equal(settings.attributes.get("aria-label"), "更多设置");
+  assert.equal(settings.children.length, 1);
+  assert.equal(settings.children[0].attributes.get("aria-hidden"), "true");
+  assert.equal(settings.parentNode.lastElementChild, settings);
   assert.equal(panel.querySelector(".mlch-author").children[1].textContent, "豬頭神龍");
   assert.equal(panel.querySelector(".mlch-author").closest(".mlch-panel").hidden, false);
-  assert.equal(panel.querySelector(".mlch-version").textContent, "v" + manifest.version);
   const links = panel.querySelectorAll(".mlch-social");
   assert.deepEqual(links.map(link => [link.href, link.target]), [
     ["https://github.com/5h1nRyu", "_blank"],
     ["https://space.bilibili.com/3546925661948276", "_blank"]
   ]);
+  assert.equal(panel.querySelector(".mlch-home-footer").querySelectorAll(".mlch-secondary").length, 0);
+  assert.equal(panel.querySelector(".mlch-version").closest(".mlch-panel").hidden, true);
+  settings.dispatchEvent(new Event("click"));
+  assert.equal(panel.querySelector(".mlch-author").closest(".mlch-panel").hidden, true);
+  assert.equal(panel.querySelector(".mlch-version-label").textContent, "当前版本");
+  assert.equal(panel.querySelector(".mlch-version").textContent, "v" + manifest.version);
+  assert.equal(panel.querySelector(".mlch-version").closest(".mlch-panel").hidden, false);
   panel.querySelector(".mlch-header-action").dispatchEvent(new Event("click"));
   home.button().dispatchEvent(new Event("click"));
   await home.refresh();
   assert.deepEqual(home.navigations, ["/mvp/mleague"]);
   assert.equal(session.size, 1);
   assert.equal(home.label(), "正在填入…");
-  assert.equal(panel.querySelector(".mlch-home-actions").children[1].disabled, true);
 
   const prediction = await open({ session, desks, useProfileSlugs: true });
   assert.equal(session.size, 0);
@@ -355,12 +363,9 @@ test("the assistant is disabled with a closed prediction or missing lineup", asy
   for (const pathname of ["/home", "/mvp/mleague"]) {
     for (const blocked of [{ closed: true }, { hasLineup: false }]) {
       const site = await open({ pathname, ...blocked });
-      const shareButton = site.document.querySelector(".mlch-home-actions").children[1];
       assert.equal(site.button().disabled, true);
-      assert.equal(shareButton.disabled, true);
       assert.equal(site.label(), "预测尚未开始");
       site.button().dispatchEvent(new Event("click"));
-      shareButton.dispatchEvent(new Event("click"));
       await site.refresh();
       assert.equal(site.navigations.length, 0);
       assert.equal(site.tables[0].component.updated.length, 0);
@@ -369,15 +374,8 @@ test("the assistant is disabled with a closed prediction or missing lineup", asy
   }
 });
 
-test("sharing navigates directly to the prediction page and restores the share panel once", async () => {
-  const session = new Map();
-  const home = await open({ pathname: "/home", session });
-  const shareButton = home.document.querySelector(".mlch-home-actions").children[1];
-  assert.equal(shareButton.disabled, false);
-  shareButton.dispatchEvent(new Event("click"));
-  assert.deepEqual(home.navigations, ["/mvp/mleague"]);
-  assert.equal(session.size, 1);
-
+test("a share navigation pending from an older version is restored once", async () => {
+  const session = new Map([["mlcardhelper:pending-share", String(Date.now() + 10000)]]);
   const prediction = await open({ session, selections: [] });
   const share = prediction.document.querySelector(".mlch-share-message");
   assert.equal(share.closest(".mlch-panel").hidden, false);
@@ -458,16 +456,17 @@ test("panel preferences survive reload and exclude already selected players when
   const saved = new Map();
   const site = await open({ saved });
   const sidebar = site.document.querySelector(".mlch-sidebar");
-  sidebar.querySelector(".mlch-home-actions").children[0].dispatchEvent(new Event("click"));
+  sidebar.querySelector(".mlch-settings-button").dispatchEvent(new Event("click"));
   const overwrite = sidebar.querySelector(".mlch-overwrite");
   assert.equal(overwrite.checked, true);
   overwrite.checked = false;
   overwrite.dispatchEvent(new Event("change"));
   const choices = sidebar.querySelectorAll(".mlch-strategy");
   assert.deepEqual(choices.map(input => input.parentNode.lastElementChild.textContent),
-    ["按个人排名", "按卡片倍率", "按队伍排名"]);
-  choices[2].checked = true;
-  choices[2].dispatchEvent(new Event("change"));
+    ["选手排名排序", "队伍排名排序", "卡片倍率排序", "随机排序"]);
+  const team = choices.find(input => input.value === "teamRank");
+  team.checked = true;
+  team.dispatchEvent(new Event("change"));
   assert.equal(sidebar.querySelector(".mlch-collapse"), null);
   const click = (target, button = 0) => {
     const event = Object.assign(new Event("click"), { button });
@@ -490,7 +489,7 @@ test("panel preferences survive reload and exclude already selected players when
   restored.querySelector(".mlch-reopen").dispatchEvent(new Event("click"));
   assert.equal(restored.hasAttribute("data-mlch-collapsed"), false);
   assert.equal(restored.querySelector(".mlch-overwrite").checked, false);
-  assert.equal(restored.querySelectorAll(".mlch-strategy")[2].checked, true);
+  assert.equal(restored.querySelectorAll(".mlch-strategy").find(input => input.value === "teamRank").checked, true);
   reopened.button().dispatchEvent(new Event("click"));
   await reopened.refresh();
   const slots = Array.from(reopened.tables[0].component.props.value, slot => slot.cardUser.card);
@@ -500,21 +499,35 @@ test("panel preferences survive reload and exclude already selected players when
 
 test("card-rate ordering can fill even when the standings request fails", async () => {
   const site = await open({ hasStandings: false, rates: [2, 4, 3, 5] });
-  const shareButton = site.document.querySelector(".mlch-home-actions").children[1];
   assert.equal(site.button().disabled, true);
-  assert.equal(shareButton.disabled, true);
   const sidebar = site.document.querySelector(".mlch-sidebar");
-  const rate = sidebar.querySelectorAll(".mlch-strategy")[1];
+  const rate = sidebar.querySelectorAll(".mlch-strategy").find(input => input.value === "cardRate");
   rate.checked = true;
   rate.dispatchEvent(new Event("change"));
   await site.refresh();
   assert.equal(site.button().disabled, false);
-  assert.equal(shareButton.disabled, false);
   site.button().dispatchEvent(new Event("click"));
   await site.refresh();
   const cards = Array.from(site.tables[0].component.props.value, slot => slot.cardUser.card);
   assert.deepEqual(cards.map(card => card.personId), [4, 2, 3, 1]);
   assert.deepEqual(cards.map(card => card.rate), [5, 4, 3, 2]);
+});
+
+test("random ordering shuffles players but still picks their highest rates without standings", async () => {
+  const site = await open({ hasStandings: false, rates: [2, 4, 3, 5] });
+  site.context.Math = Object.create(Math);
+  site.context.Math.random = () => 0;
+  const sidebar = site.document.querySelector(".mlch-sidebar");
+  const random = sidebar.querySelectorAll(".mlch-strategy").find(input => input.value === "random");
+  random.checked = true;
+  random.dispatchEvent(new Event("change"));
+  await site.refresh();
+  assert.equal(site.button().disabled, false);
+  site.button().dispatchEvent(new Event("click"));
+  await site.refresh();
+  const cards = Array.from(site.tables[0].component.props.value, slot => slot.cardUser.card);
+  assert.deepEqual(cards.map(card => card.personId), [2, 3, 4, 1]);
+  assert.deepEqual(cards.map(card => card.rate), [4, 3, 5, 2]);
 });
 
 test("long press adds only source and target outlines and exchanges same-desk cards", async () => {

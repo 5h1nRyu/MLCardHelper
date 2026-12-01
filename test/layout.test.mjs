@@ -25,11 +25,12 @@ test("the phone stays centered and fixed controls follow it with the assistant o
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
       '<div class="mlch-panel-body">一键填入</div>' +
       '<footer class="mlch-home-footer"><button class="mlch-fill">一键填入</button>' +
-      '<div class="mlch-home-actions">更多设置</div></footer></section>' +
+      '<div class="mlch-home-meta"><div class="mlch-author"><span class="mlch-avatar"></span>' +
+      '<span class="mlch-author-name">豬頭神龍</span><a class="mlch-social"></a><a class="mlch-social"></a></div>' +
+      '<button class="mlch-symbol mlch-settings-button" aria-label="更多设置"></button></div></footer></section>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">更多设置</header>' +
       '<div class="mlch-panel-body">覆盖原有卡片</div>' +
-      '<footer class="mlch-settings-footer"><div class="mlch-author"><span class="mlch-avatar"></span>' +
-      '<span class="mlch-author-name">豬頭神龍</span><a class="mlch-social"></a><a class="mlch-social"></a></div>' +
+      '<footer class="mlch-settings-footer"><span class="mlch-version-label">当前版本</span>' +
       '<span class="mlch-version">v0.8.2</span></footer></section>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">分享预测</header>' +
       '<div class="mlch-panel-body"><div style="height:700px"></div></div>' +
@@ -56,7 +57,9 @@ test("the phone stays centered and fixed controls follow it with the assistant o
           const style = frame.contentWindow.getComputedStyle(panel, part);
           return { clip: style.clipPath, pointerEvents: style.pointerEvents };
         });
-        const actionsGap = panel && rect(".mlch-home-actions").top - rect(".mlch-fill").bottom;
+        const meta = panel && rect(".mlch-home-meta");
+        const author = panel && rect(".mlch-author");
+        const settings = panel && rect(".mlch-settings-button");
         const panels = Array.from(doc.querySelectorAll(".mlch-panel"));
         const footers = [];
         let version;
@@ -65,8 +68,8 @@ test("the phone stays centered and fixed controls follow it with the assistant o
           const bounds = current.getBoundingClientRect();
           const footer = current.querySelector("footer")?.getBoundingClientRect();
           if (footer) footers.push(bounds.bottom - footer.bottom);
-          const author = current.querySelector(".mlch-author")?.getBoundingClientRect();
-          if (author) version = { footer, author, label: rect(".mlch-version") };
+          const label = current.querySelector(".mlch-version-label")?.getBoundingClientRect();
+          if (label) version = { footer, label, value: rect(".mlch-version") };
           return current.getBoundingClientRect().height;
         });
         const shareBody = panels.at(-1)?.querySelector(".mlch-panel-body");
@@ -74,7 +77,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         const shareScrolls = shareBody?.scrollHeight > shareBody?.clientHeight;
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
-            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, actionsGap,
+            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, meta, author, settings,
           panelHeights, shareActions, shareScrolls, footers, version });
       };
       frame.srcdoc = pages[sidebar];
@@ -96,7 +99,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     const results = JSON.parse(Buffer.from(output, "base64").toString("utf8"));
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
-      const { width, phone, sidebar, fixed, reopen, decoration, actionsGap, panelHeights,
+      const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, panelHeights,
         shareActions, shareScrolls, footers, version } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
@@ -107,13 +110,14 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         assert.ok(sidebar.right <= width - 15, `The assistant overflows at ${viewport}px`);
       }
       if (showSidebar && state === "open") {
-        assert.equal(actionsGap, 8);
+        assert.equal(settings.right, meta.right);
+        assert.ok(settings.left >= author.right + 7);
         assert.deepEqual(panelHeights, Array(3).fill(Math.min(480, height - 32)));
         assert.equal(footers.length, 2);
         assert.ok(footers.every(gap => gap >= 12 && gap <= 23));
         assert.equal(footers[0], footers[1]);
-        assert.ok(version.label.left >= version.author.right);
-        assert.equal(version.label.right, version.footer.right);
+        assert.equal(version.label.left, version.footer.left);
+        assert.equal(version.value.right, version.footer.right);
         assert.ok(shareScrolls);
         assert.ok(shareActions.bottom <= sidebar.bottom);
         for (const part of decoration) {

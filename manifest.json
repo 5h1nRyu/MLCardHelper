@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MLCardHelper",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "description": "在桌面浏览器打开 ORICAL 手机版，按 M.LEAGUE 官网首发和排名辅助选卡。",
   "minimum_chrome_version": "118",
   "permissions": ["declarativeNetRequestWithHostAccess"],

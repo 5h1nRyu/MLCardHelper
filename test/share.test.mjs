@@ -67,12 +67,11 @@ test("sharing exports full-size card art in draft order and falls back to a thum
         timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
       });
       const lineup = ranks.map((_, index) => ({ name: "选手" + (index + 1), playerRank: index + 1 }));
+      sessionStorage.setItem("mlcardhelper:pending-share", String(Date.now() + 10000));
       mlchStartCardHelper(window, async () => ({
         date: japanDate.format(new Date(date)), tables: [{ lineup }, { lineup }]
       }));
-      const shareButton = await waitFor(() => document.querySelector(".mlch-home-actions button:nth-child(2):enabled"), "open");
-      shareButton.click();
-      const image = document.querySelector(".mlch-share-preview");
+      const image = await waitFor(() => document.querySelector(".mlch-share-preview"), "open");
       await waitFor(() => !image.hidden && image.naturalWidth > 0, "preview");
       check(image.naturalWidth === 1600 && image.naturalHeight === 1744, "PNG dimensions");
       const canvas = document.createElement("canvas");

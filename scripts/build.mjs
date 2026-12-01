@@ -24,7 +24,7 @@ const metadata = [
   "// @name         MLCardHelper",
   "// @namespace    " + repository,
   "// @version      " + version,
-  "// @description  ORICAL 着顺预测的卡牌筛选、一键填入、长按换位和预测分享",
+  "// @description  ORICAL 着顺预测的卡牌筛选、一键填入和长按换位",
   "// @match        https://m-league.orical.jp/*",
   "// @run-at       document-start",
   "// @noframes",

@@ -323,10 +323,6 @@
   gap: 7px;
 }
 
-.mlch-home-actions {
-  margin-top: 8px;
-}
-
 .mlch-home-footer,
 .mlch-settings-footer {
   flex: 0 0 auto;
@@ -475,11 +471,28 @@
   font-size: 12px;
 }
 
+.mlch-home-meta,
 .mlch-settings-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.mlch-home-meta {
+  margin-top: 12px;
+}
+
+.mlch-settings-button {
+  padding: 0;
+  cursor: pointer;
+}
+
+.mlch-settings-button:hover {
+  background: #293d32;
+}
+
+.mlch-settings-footer {
   padding-top: 12px;
   border-top: 1px solid #343e37;
 }
@@ -499,6 +512,7 @@
   text-overflow: ellipsis;
 }
 
+.mlch-version-label,
 .mlch-version {
   flex: 0 0 auto;
   color: #bcc8be;
