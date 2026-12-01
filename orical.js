@@ -30,6 +30,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     ["random", "随机排序"]
   ];
   const preferences = readPreferences();
+  let collapsed = true;
   const sidebar = element("aside", "mlch-sidebar");
   sidebar.setAttribute("aria-label", "预测助手");
   let hiddenCards = new Set();
@@ -67,8 +68,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     }
     return {
       overwrite: saved?.overwrite !== false,
-      strategy: strategies.some(([key]) => key === saved?.strategy) ? saved.strategy : "playerRank",
-      collapsed: saved?.collapsed === true
+      strategy: strategies.some(([key]) => key === saved?.strategy) ? saved.strategy : "playerRank"
     };
   }
 
@@ -589,23 +589,24 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   }
 
   function renderPanel() {
-    sidebar.toggleAttribute("data-mlch-collapsed", preferences.collapsed);
-    panel.toggle.hidden = !preferences.collapsed;
+    sidebar.toggleAttribute("data-mlch-collapsed", collapsed);
+    panel.toggle.hidden = !collapsed;
     for (const [page, section] of Object.entries(panel.pages)) {
-      section.hidden = preferences.collapsed || page !== panelPage;
+      section.hidden = collapsed || page !== panelPage;
     }
   }
 
-  function changeCollapsed(collapsed) {
+  function changeCollapsed(nextCollapsed) {
     const focusWasInside = document.activeElement && sidebar.contains(document.activeElement);
-    setPreference("collapsed", collapsed);
+    collapsed = nextCollapsed;
     renderPanel();
     if (!collapsed) panel.pages[panelPage].firstElementChild.lastElementChild.focus?.();
     else if (focusWasInside) panel.toggle.focus?.();
+    queueRefresh();
   }
 
   function collapseOnBlankClick(event) {
-    if (preferences.collapsed || !sidebar.isConnected || !wideLayout.matches || event.button !== 0) return;
+    if (collapsed || !sidebar.isConnected || !wideLayout.matches || event.button !== 0) return;
     if (event.target === document.body || event.target === root || event.target === sidebar) {
       changeCollapsed(true);
     }
@@ -1030,7 +1031,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     } else {
       sidebar.remove();
     }
-    if (wideLayout.matches && panelPage === "share" && !preferences.collapsed) {
+    if (wideLayout.matches && panelPage === "share" && !collapsed) {
       refreshShare(view);
     } else {
       clearShare();

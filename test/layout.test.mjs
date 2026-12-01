@@ -10,6 +10,14 @@ const chrome = process.env.MLCH_CHROME;
 
 test("the phone stays centered and fixed controls follow it with the assistant open or closed", { skip: !chrome }, () => {
   const css = readFileSync(new URL("../orical.css", import.meta.url), "utf8");
+  const features = [
+    ["一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
+    ["长按换位", "长按已选卡片可以更换顺位"],
+    ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
+  ].map(([title, text]) => '<div class="mlch-feature"><span class="mlch-symbol"></span>' +
+    '<div class="mlch-feature-text"><h3>' + title + '</h3><p>' + text + '</p></div></div>').join("");
+  const options = ["选手排名排序", "队伍排名排序", "卡片倍率排序", "随机排序"]
+    .map(label => '<label class="mlch-order"><input type="radio">' + label + '</label>').join("");
   const sample = state => `<!doctype html><style>
     body { margin: 0 }
     #__nuxt { height: 900px }
@@ -23,21 +31,22 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     </div>
     ${state === "open" ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
-      '<div class="mlch-panel-body">一键填入</div>' +
+      '<div class="mlch-panel-body">' + features + '</div>' +
       '<footer class="mlch-home-footer"><button class="mlch-fill">一键填入</button>' +
       '<div class="mlch-home-meta"><div class="mlch-author"><span class="mlch-avatar"></span>' +
       '<span class="mlch-author-name">豬頭神龍</span><a class="mlch-social"></a><a class="mlch-social"></a></div>' +
       '<button class="mlch-symbol mlch-settings-button" aria-label="更多设置"></button></div></footer></section>' +
-      '<section class="mlch-panel" hidden><header class="mlch-header">更多设置</header>' +
-      '<div class="mlch-panel-body">覆盖原有卡片</div>' +
+      '<section class="mlch-panel" hidden><header class="mlch-header"><span class="mlch-symbol"></span><h2>更多设置</h2></header>' +
+      '<div class="mlch-panel-body"><label class="mlch-coverage">覆盖原有卡片<input type="checkbox"></label>' +
+      '<fieldset class="mlch-orders"><legend>排序策略</legend>' + options + '</fieldset></div>' +
       '<footer class="mlch-settings-footer"><span class="mlch-version-label">当前版本</span>' +
-      '<span class="mlch-version">v0.8.2</span></footer></section>' +
+      '<span class="mlch-version">v9.8.7</span></footer></section>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">分享预测</header>' +
       '<div class="mlch-panel-body"><div style="height:700px"></div></div>' +
       '<div class="mlch-actions mlch-share-actions"><button>复制图片</button></div></section></aside>' :
       state === "closed" ? '<aside class="mlch-sidebar" data-mlch-collapsed>' +
       '<button class="mlch-reopen">预测助手</button></aside>' : ''}`;
-  const scenarios = [[1200, "open", 720], [900, "open", 340], [899, "open"], [375, "none"],
+  const scenarios = [[1200, "open", 720], [900, "open", 720], [900, "open", 340], [899, "open"], [375, "none"],
     [1200, "none"], [1200, "closed"], [900, "closed"]];
   const fixture = `<!doctype html><body><script>
     const pages = ${JSON.stringify(Object.fromEntries(["open", "closed", "none"].map(state => [state, sample(state)])))};
@@ -62,6 +71,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         const settings = panel && rect(".mlch-settings-button");
         const panels = Array.from(doc.querySelectorAll(".mlch-panel"));
         const footers = [];
+        const scrolls = [];
         let version;
         const panelHeights = panels.map(current => {
           for (const item of panels) item.hidden = item !== current;
@@ -70,15 +80,15 @@ test("the phone stays centered and fixed controls follow it with the assistant o
           if (footer) footers.push(bounds.bottom - footer.bottom);
           const label = current.querySelector(".mlch-version-label")?.getBoundingClientRect();
           if (label) version = { footer, label, value: rect(".mlch-version") };
+          const body = current.querySelector(".mlch-panel-body");
+          scrolls.push(body.scrollHeight > body.clientHeight);
           return current.getBoundingClientRect().height;
         });
-        const shareBody = panels.at(-1)?.querySelector(".mlch-panel-body");
         const shareActions = rect(".mlch-share-actions");
-        const shareScrolls = shareBody?.scrollHeight > shareBody?.clientHeight;
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
             rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, meta, author, settings,
-          panelHeights, shareActions, shareScrolls, footers, version });
+          panelHeights, shareActions, scrolls, footers, version });
       };
       frame.srcdoc = pages[sidebar];
       document.body.append(frame);
@@ -100,7 +110,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
       const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, panelHeights,
-        shareActions, shareScrolls, footers, version } = result;
+        shareActions, scrolls, footers, version } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
@@ -112,13 +122,14 @@ test("the phone stays centered and fixed controls follow it with the assistant o
       if (showSidebar && state === "open") {
         assert.equal(settings.right, meta.right);
         assert.ok(settings.left >= author.right + 7);
-        assert.deepEqual(panelHeights, Array(3).fill(Math.min(480, height - 32)));
+        assert.deepEqual(panelHeights, Array(3).fill(Math.min(400, height - 32)));
         assert.equal(footers.length, 2);
         assert.ok(footers.every(gap => gap >= 12 && gap <= 23));
         assert.equal(footers[0], footers[1]);
         assert.equal(version.label.left, version.footer.left);
-        assert.equal(version.value.right, version.footer.right);
-        assert.ok(shareScrolls);
+        assert.equal(version.value.left - version.label.right, 6);
+        if (height >= 432) assert.deepEqual(scrolls.slice(0, 2), [false, false]);
+        assert.ok(scrolls[2]);
         assert.ok(shareActions.bottom <= sidebar.bottom);
         for (const part of decoration) {
           assert.match(part.clip, /^polygon\(/);

@@ -112,9 +112,9 @@
   flex-direction: column;
   isolation: isolate;
   box-sizing: border-box;
-  height: min(480px, 100%);
+  height: min(400px, 100%);
   margin: 0;
-  padding: clamp(12px, 1.6vw, 22px);
+  padding: 16px clamp(12px, 1.6vw, 22px);
   overflow: hidden;
   border: 1px solid #3c4740;
   border-top: 4px solid #00883d;
@@ -164,7 +164,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  padding-bottom: 14px;
+  padding-bottom: 10px;
   border-bottom: 1px solid #3c4740;
 }
 
@@ -220,13 +220,13 @@
 .mlch-feature {
   display: flex;
   gap: 11px;
-  padding-top: 15px;
+  padding-top: 8px;
 }
 
 .mlch-feature-text {
   min-width: 0;
   flex: 1;
-  padding-bottom: 13px;
+  padding-bottom: 7px;
   border-bottom: 1px solid #343e37;
 }
 
@@ -236,9 +236,10 @@
 }
 
 .mlch-feature p {
-  margin-top: 3px;
+  margin-top: 2px;
   color: #bcc8be;
   font-size: 12px;
+  line-height: 1.35;
 }
 
 .mlch-fill {
@@ -362,7 +363,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 16px 0;
+  padding: 12px 0;
   border-bottom: 1px solid #343e37;
   font-weight: 650;
   cursor: pointer;
@@ -400,7 +401,7 @@
   display: grid;
   gap: 6px;
   min-width: 0;
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   border: 0;
 }
@@ -415,7 +416,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 36px;
+  box-sizing: border-box;
+  min-height: 38px;
   padding: 4px 7px;
   border: 1px solid #385443;
   border-radius: 7px;
@@ -471,16 +473,12 @@
   font-size: 12px;
 }
 
-.mlch-home-meta,
-.mlch-settings-footer {
+.mlch-home-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.mlch-home-meta {
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .mlch-settings-button {
@@ -493,6 +491,9 @@
 }
 
 .mlch-settings-footer {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   padding-top: 12px;
   border-top: 1px solid #343e37;
 }

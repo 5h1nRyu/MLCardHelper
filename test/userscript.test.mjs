@@ -289,13 +289,34 @@ test("userscript limits its scope to ORICAL top-level pages and leaves narrow pa
   }
 });
 
-async function open(options) {
+async function open(options, expand = true) {
   const site = fixture(options);
   runInNewContext(script, site.context);
   site.load();
   await site.refresh();
+  if (expand) {
+    site.document.querySelector(".mlch-reopen")?.dispatchEvent(new Event("click"));
+    await site.refresh();
+  }
   return site;
 }
+
+test("new pages begin collapsed even after expanding or upgrading with an old preference", async () => {
+  const saved = new Map([["mlcardhelper:preferences", JSON.stringify({ strategy: "random", collapsed: false })]]);
+  const home = await open({ pathname: "/home", saved }, false);
+  const toggle = home.document.querySelector(".mlch-reopen");
+  assert.equal(toggle.hidden, false);
+  assert.equal(home.button().closest(".mlch-panel").hidden, true);
+  toggle.dispatchEvent(new Event("click"));
+  assert.equal(home.button().closest(".mlch-panel").hidden, false);
+
+  const prediction = await open({ saved }, false);
+  assert.equal(prediction.document.querySelector(".mlch-reopen").hidden, false);
+  assert.equal(prediction.button().closest(".mlch-panel").hidden, true);
+  const random = prediction.document.querySelector(".mlch-sidebar").querySelectorAll(".mlch-strategy")
+    .find(input => input.value === "random");
+  assert.equal(random.checked, true);
+});
 
 test("official rank matching prefers an exact ID and rejects ambiguous name matches", () => {
   const ambiguous = structuredClone(standings);
@@ -483,7 +504,7 @@ test("panel preferences survive reload and exclude already selected players when
   assert.equal(reopenButton.hidden, false);
   assert.deepEqual(reopenButton.children.map(child => child.textContent), ["预测助手"]);
 
-  const reopened = await open({ saved, selections: [3, null, null, null] });
+  const reopened = await open({ saved, selections: [3, null, null, null] }, false);
   const restored = reopened.document.querySelector(".mlch-sidebar");
   assert.equal(restored.hasAttribute("data-mlch-collapsed"), true);
   restored.querySelector(".mlch-reopen").dispatchEvent(new Event("click"));
@@ -585,6 +606,7 @@ test("extension entry reads the installed version and match data through its bri
   const entry = manifest.content_scripts.find(item => item.run_at === "document_idle");
   runInNewContext(entry.js.map(read).join("\n"), site.context);
   await site.refresh();
+  assert.equal(site.document.querySelector(".mlch-reopen").hidden, false);
   assert.equal(site.button().disabled, false);
   assert.equal(site.document.querySelector(".mlch-version").textContent, "v9.8.7");
   assert.equal(site.requests.length, 0);

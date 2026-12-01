@@ -71,6 +71,8 @@ test("sharing exports full-size card art in draft order and falls back to a thum
       mlchStartCardHelper(window, async () => ({
         date: japanDate.format(new Date(date)), tables: [{ lineup }, { lineup }]
       }));
+      const toggle = await waitFor(() => document.querySelector(".mlch-reopen:not([hidden])"), "open");
+      toggle.click();
       const image = await waitFor(() => document.querySelector(".mlch-share-preview"), "open");
       await waitFor(() => !image.hidden && image.naturalWidth > 0, "preview");
       check(image.naturalWidth === 1600 && image.naturalHeight === 1744, "PNG dimensions");
