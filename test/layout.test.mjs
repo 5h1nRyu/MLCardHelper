@@ -23,10 +23,14 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     </div>
     ${state === "open" ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
-      '<div class="mlch-panel-body"><button class="mlch-fill">一键填入</button>' +
-      '<div class="mlch-home-actions">更多设置</div></div></section>' +
+      '<div class="mlch-panel-body">一键填入</div>' +
+      '<footer class="mlch-home-footer"><button class="mlch-fill">一键填入</button>' +
+      '<div class="mlch-home-actions">更多设置</div></footer></section>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">更多设置</header>' +
-      '<div class="mlch-panel-body">覆盖原有卡片</div></section>' +
+      '<div class="mlch-panel-body">覆盖原有卡片</div>' +
+      '<footer class="mlch-settings-footer"><div class="mlch-author"><span class="mlch-avatar"></span>' +
+      '<span class="mlch-author-name">豬頭神龍</span><a class="mlch-social"></a><a class="mlch-social"></a></div>' +
+      '<span class="mlch-version">v0.8.2</span></footer></section>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">分享预测</header>' +
       '<div class="mlch-panel-body"><div style="height:700px"></div></div>' +
       '<div class="mlch-actions mlch-share-actions"><button>复制图片</button></div></section></aside>' :
@@ -54,8 +58,15 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         });
         const actionsGap = panel && rect(".mlch-home-actions").top - rect(".mlch-fill").bottom;
         const panels = Array.from(doc.querySelectorAll(".mlch-panel"));
+        const footers = [];
+        let version;
         const panelHeights = panels.map(current => {
           for (const item of panels) item.hidden = item !== current;
+          const bounds = current.getBoundingClientRect();
+          const footer = current.querySelector("footer")?.getBoundingClientRect();
+          if (footer) footers.push(bounds.bottom - footer.bottom);
+          const author = current.querySelector(".mlch-author")?.getBoundingClientRect();
+          if (author) version = { footer, author, label: rect(".mlch-version") };
           return current.getBoundingClientRect().height;
         });
         const shareBody = panels.at(-1)?.querySelector(".mlch-panel-body");
@@ -64,7 +75,7 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
             rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, actionsGap,
-          panelHeights, shareActions, shareScrolls });
+          panelHeights, shareActions, shareScrolls, footers, version });
       };
       frame.srcdoc = pages[sidebar];
       document.body.append(frame);
@@ -85,7 +96,8 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     const results = JSON.parse(Buffer.from(output, "base64").toString("utf8"));
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
-      const { width, phone, sidebar, fixed, reopen, decoration, actionsGap, panelHeights, shareActions, shareScrolls } = result;
+      const { width, phone, sidebar, fixed, reopen, decoration, actionsGap, panelHeights,
+        shareActions, shareScrolls, footers, version } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
@@ -97,6 +109,11 @@ test("the phone stays centered and fixed controls follow it with the assistant o
       if (showSidebar && state === "open") {
         assert.equal(actionsGap, 8);
         assert.deepEqual(panelHeights, Array(3).fill(Math.min(480, height - 32)));
+        assert.equal(footers.length, 2);
+        assert.ok(footers.every(gap => gap >= 12 && gap <= 23));
+        assert.equal(footers[0], footers[1]);
+        assert.ok(version.label.left >= version.author.right);
+        assert.equal(version.label.right, version.footer.right);
         assert.ok(shareScrolls);
         assert.ok(shareActions.bottom <= sidebar.bottom);
         for (const part of decoration) {

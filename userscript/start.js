@@ -38,7 +38,7 @@ function mlchReadOfficial(url) {
 function mlchStartUserscript() {
   if (document.documentElement.hasAttribute("data-mlch-helper")) return;
   GM_addStyle(mlchStyles);
-  mlchStartCardHelper(unsafeWindow, () => getMatchData(mlchReadOfficial));
+  mlchStartCardHelper(unsafeWindow, () => getMatchData(mlchReadOfficial), mlchVersion);
 }
 
 if (document.readyState === "loading") {

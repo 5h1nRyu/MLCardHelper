@@ -248,7 +248,7 @@
   gap: 8px;
   width: 100%;
   min-height: 41px;
-  margin: 18px 0 0;
+  margin: 0;
   padding: 7px 10px;
   border: 1px solid #249d56;
   border-radius: 7px;
@@ -281,35 +281,12 @@
 }
 
 .mlch-header .mlch-header-action,
-.mlch-collapse,
 .mlch-reopen {
   cursor: pointer;
 }
 
 .mlch-header .mlch-header-action {
   padding: 0;
-}
-
-.mlch-collapse {
-  display: grid;
-  place-items: center;
-  flex: 0 0 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #a9cbb4;
-}
-
-.mlch-header .mlch-collapse .mlch-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.mlch-collapse:hover {
-  background: #294735;
-  color: #e2f9e9;
 }
 
 .mlch-reopen {
@@ -348,6 +325,12 @@
 
 .mlch-home-actions {
   margin-top: 8px;
+}
+
+.mlch-home-footer,
+.mlch-settings-footer {
+  flex: 0 0 auto;
+  margin-top: 10px;
 }
 
 .mlch-panel .mlch-secondary {
@@ -492,18 +475,40 @@
   font-size: 12px;
 }
 
-.mlch-author {
+.mlch-settings-footer {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  margin-top: 26px;
+  justify-content: space-between;
+  gap: 8px;
   padding-top: 12px;
   border-top: 1px solid #343e37;
+}
+
+.mlch-author {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
   font-weight: 650;
 }
 
+.mlch-author-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mlch-version {
+  flex: 0 0 auto;
+  color: #bcc8be;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .mlch-avatar {
+  box-sizing: border-box;
   flex: 0 0 32px;
   height: 32px;
   border: 1px solid #829587;
@@ -512,8 +517,9 @@
 }
 
 .mlch-panel .mlch-social {
-  width: 27px;
-  height: 27px;
+  box-sizing: border-box;
+  width: 25px;
+  height: 25px;
   color: #cff4da;
 }
 

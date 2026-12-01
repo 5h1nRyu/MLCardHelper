@@ -308,6 +308,7 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   settings.dispatchEvent(new Event("click"));
   assert.equal(panel.querySelector(".mlch-author").children[1].textContent, "豬頭神龍");
   assert.equal(panel.querySelector(".mlch-author").closest(".mlch-panel").hidden, false);
+  assert.equal(panel.querySelector(".mlch-version").textContent, "v" + manifest.version);
   const links = panel.querySelectorAll(".mlch-social");
   assert.deepEqual(links.map(link => [link.href, link.target]), [
     ["https://github.com/5h1nRyu", "_blank"],
@@ -393,7 +394,17 @@ test("panel preferences survive reload and exclude already selected players when
     ["按个人排名", "按卡片倍率", "按队伍排名"]);
   choices[2].checked = true;
   choices[2].dispatchEvent(new Event("change"));
-  overwrite.closest(".mlch-panel").querySelector(".mlch-collapse").dispatchEvent(new Event("click"));
+  assert.equal(sidebar.querySelector(".mlch-collapse"), null);
+  const click = (target, button = 0) => {
+    const event = Object.assign(new Event("click"), { button });
+    Object.defineProperty(event, "target", { value: target });
+    site.document.dispatchEvent(event);
+  };
+  click(overwrite);
+  click(site.document.getElementById("__nuxt"));
+  click(site.document.body, 2);
+  assert.equal(sidebar.hasAttribute("data-mlch-collapsed"), false);
+  click(site.document.body);
   assert.equal(sidebar.hasAttribute("data-mlch-collapsed"), true);
   const reopenButton = sidebar.querySelector(".mlch-reopen");
   assert.equal(reopenButton.hidden, false);
@@ -468,21 +479,26 @@ test("stalled Tampermonkey calls leave a disabled button without an error messag
   assert.equal(site.document.querySelector(".mlch-result"), null);
 });
 
-test("extension entry still reads the background bridge and enables selection", async () => {
+test("extension entry reads the installed version and match data through its bridge", async () => {
   const site = fixture();
-  site.document.addEventListener("mlch-request-match-data", () => {
-    const match = new Event("mlch-match-data");
-    match.detail = JSON.stringify({
-      date: new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
-      }).format(new Date(now)),
-      tables: [{ lineup: players.map((player, index) => ({ ...player, playerRank: index + 1 })) }]
-    });
-    site.document.dispatchEvent(match);
-  });
+  site.context.CustomEvent = CustomEvent;
+  site.context.chrome = { runtime: {
+    getManifest: () => ({ version: "9.8.7" }),
+    async sendMessage(message) {
+      assert.equal(message.type, "mlch-match-data");
+      return {
+        date: new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
+        }).format(new Date(now)),
+        tables: [{ lineup: players.map((player, index) => ({ ...player, playerRank: index + 1 })) }]
+      };
+    }
+  } };
+  runInNewContext(read("official-bridge.js"), site.context);
   const entry = manifest.content_scripts.find(item => item.run_at === "document_idle");
   runInNewContext(entry.js.map(read).join("\n"), site.context);
   await site.refresh();
   assert.equal(site.button().disabled, false);
+  assert.equal(site.document.querySelector(".mlch-version").textContent, "v9.8.7");
   assert.equal(site.requests.length, 0);
 });

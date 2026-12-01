@@ -1,4 +1,4 @@
-function mlchStartCardHelper(window, requestMatchData) {
+function mlchStartCardHelper(window, requestMatchData, version) {
   const { document, location, Element, HTMLElement } = window;
   const root = document.documentElement;
   if (root.hasAttribute("data-mlch-helper")) return;
@@ -517,7 +517,6 @@ function mlchStartCardHelper(window, requestMatchData) {
       back: "M20 12H4l6-6 M4 12l6 6",
       settings: "M4 7h16 M4 17h16 M8 4v6 M16 14v6",
       share: "M14 4h6v6 M20 4l-9 9 M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
-      collapse: "M14 6l-6 6 6 6 M4 6v12",
       download: "M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4",
       copy: "M8 8h12v12H8z M5 16H4V4h12v1"
     };
@@ -575,10 +574,18 @@ function mlchStartCardHelper(window, requestMatchData) {
   }
 
   function changeCollapsed(collapsed) {
+    const focusWasInside = document.activeElement && sidebar.contains(document.activeElement);
     setPreference("collapsed", collapsed);
     renderPanel();
-    if (collapsed) panel.toggle.focus?.();
-    else panel.pages[panelPage].firstElementChild.lastElementChild.focus?.();
+    if (!collapsed) panel.pages[panelPage].firstElementChild.lastElementChild.focus?.();
+    else if (focusWasInside) panel.toggle.focus?.();
+  }
+
+  function collapseOnBlankClick(event) {
+    if (preferences.collapsed || !sidebar.isConnected || !wideLayout.matches || event.button !== 0) return;
+    if (event.target === document.body || event.target === root || event.target === sidebar) {
+      changeCollapsed(true);
+    }
   }
 
   function pageSection(title, home = false) {
@@ -586,8 +593,9 @@ function mlchStartCardHelper(window, requestMatchData) {
     const header = element("header", "mlch-header");
     const leading = home ? symbol("cards") :
       action("mlch-symbol mlch-header-action", "back", "返回预测助手", () => openPanel("home"), true);
-    header.append(leading, element("h2", "", title),
-      action("mlch-collapse", "collapse", "收起预测助手", () => changeCollapsed(true), true));
+    const heading = element("h2", "", title);
+    heading.tabIndex = -1;
+    header.append(leading, heading);
     const content = element("div", "mlch-panel-body");
     section.append(header, content);
     return { section, content };
@@ -622,7 +630,9 @@ function mlchStartCardHelper(window, requestMatchData) {
     shareButton.disabled = true;
     const actions = element("div", "mlch-actions mlch-home-actions");
     actions.append(settingsButton, shareButton);
-    homeContent.append(fillButton, actions);
+    const homeFooter = element("footer", "mlch-home-footer");
+    homeFooter.append(fillButton, actions);
+    home.append(homeFooter);
 
     const coverage = element("label", "mlch-coverage");
     const overwrite = element("input", "mlch-overwrite");
@@ -648,7 +658,7 @@ function mlchStartCardHelper(window, requestMatchData) {
     const author = element("div", "mlch-author");
     const avatar = element("span", "mlch-avatar");
     avatar.setAttribute("aria-hidden", "true");
-    author.append(avatar, element("span", "", "豬頭神龍"));
+    author.append(avatar, element("span", "mlch-author-name", "豬頭神龍"));
     for (const [name, title, url] of [
       ["github", "GitHub", "https://github.com/5h1nRyu"],
       ["bilibili", "Bilibili", "https://space.bilibili.com/3546925661948276"]
@@ -662,7 +672,10 @@ function mlchStartCardHelper(window, requestMatchData) {
       link.append(icon(name));
       author.append(link);
     }
-    settingsContent.append(author);
+    const settingsFooter = element("footer", "mlch-settings-footer");
+    settingsFooter.append(author);
+    if (version) settingsFooter.append(element("span", "mlch-version", "v" + version));
+    settings.append(settingsFooter);
 
     const preview = element("img", "mlch-share-preview");
     preview.alt = "着顺预测分享图";
@@ -1041,6 +1054,7 @@ function mlchStartCardHelper(window, requestMatchData) {
   }, true);
   document.addEventListener("scroll", () => { if (press) cancelGesture(); }, { capture: true, passive: true });
   document.addEventListener("click", handleSwapClick, true);
+  document.addEventListener("click", collapseOnBlankClick, true);
   document.addEventListener("contextmenu", event => {
     if (press && slotFromEvent(event) === press.node) event.preventDefault();
   }, true);

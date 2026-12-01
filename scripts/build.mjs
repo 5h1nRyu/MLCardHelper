@@ -67,6 +67,7 @@ const bundle = [
   "",
   indent(orical, 2),
   "",
+  "  const mlchVersion = " + JSON.stringify(version) + ";",
   "  const mlchStyles = " + JSON.stringify(css) + ";",
   indent(userscript, 2),
   "})();",
