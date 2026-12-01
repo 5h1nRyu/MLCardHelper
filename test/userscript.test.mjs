@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { makeMatchData, matchDate } from "../official.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const script = read("dist/MLCardHelper.user.js");
@@ -13,12 +14,17 @@ const nameList = ["内川幸太郎", "滝沢和典", "佐々木寿人", "伊達�
 const players = nameList.map((name, index) => ({ name, playerId: "P" + index, teamId: "T" + index }));
 const format = { mode: "api", stale: false, season: { id: "test", phase: "regular" } };
 const games = { ...format, games: [{ no: 1, desk: 0, date: now, players }] };
+const previewGames = { ...games, games: [{ ...games.games[0],
+  players: players.map((player, index) => ({ ...player, playerId: "profile_" + index }))
+}] };
 const standings = {
   ...format,
   ranking: {
     teams: players.map(({ teamId }, index) => ({ id: teamId, rank: 4 - index })),
     groups: [{
-      name: "個人スコア", rows: players.map(({ playerId }, index) => ({ id: playerId, rank: index + 1 }))
+      name: "個人スコア", rows: players.map(({ playerId, name }, index) => ({
+        id: playerId, name: name.slice(0, 2) + "　" + name.slice(2), rank: index + 1
+      }))
     }]
   }
 };
@@ -84,7 +90,7 @@ function fixture({
   desks = ["aTable"], session = new Map(), pathname = "/mvp/mleague",
   closed = false, hasLineup = true, hasStandings = true, saved = new Map(),
   rates = [2, 2, 2, 2], selections = [1, 2, 3, 4],
-  enoughSpaceForCards = wide
+  enoughSpaceForCards = wide, useProfileSlugs = false
 } = {}) {
   const document = new EventTarget();
   const html = new Element();
@@ -179,9 +185,10 @@ function fixture({
     GM_xmlhttpRequest(options) {
       requests.push(options);
       if (request) return request(options);
+      const day = useProfileSlugs ? previewGames : games;
       const lineup = desks.includes("bTable")
-        ? { ...games, games: [...games.games, { ...games.games[0], desk: 1 }] }
-        : games;
+        ? { ...day, games: [...day.games, { ...day.games[0], desk: 1 }] }
+        : day;
       const data = options.url.endsWith("games") ? (hasLineup ? lineup : { ...games, games: [] })
         : hasStandings ? standings : null;
       queueMicrotask(() => options.onload({ status: 200, finalUrl: options.url, response: data }));
@@ -290,10 +297,20 @@ async function open(options) {
   return site;
 }
 
+test("official rank matching prefers an exact ID and rejects ambiguous name matches", () => {
+  const ambiguous = structuredClone(standings);
+  ambiguous.ranking.groups[0].rows.push({ id: "other_player", name: nameList[0], rank: 7 });
+  const date = matchDate(now);
+  assert.equal(makeMatchData(games, ambiguous, date).tables[0].lineup[0].playerRank, 1);
+  const { lineup } = makeMatchData(previewGames, ambiguous, date).tables[0];
+  assert.deepEqual(lineup.map(player => player.playerRank), [null, 2, 3, 4]);
+  assert.deepEqual(lineup.map(player => player.teamRank), [4, 3, 2, 1]);
+});
+
 test("a single assistant carries a user-triggered fill from a site page to both desks", async () => {
   const session = new Map();
   const desks = ["aTable", "bTable"];
-  const home = await open({ pathname: "/home", session, desks });
+  const home = await open({ pathname: "/home", session, desks, useProfileSlugs: true });
   assert.equal(home.label(), "一键填入");
   assert.equal(home.scheduleReads(), 1);
   const panel = home.document.querySelector(".mlch-sidebar");
@@ -322,7 +339,7 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.equal(home.label(), "正在填入…");
   assert.equal(panel.querySelector(".mlch-home-actions").children[1].disabled, true);
 
-  const prediction = await open({ session, desks });
+  const prediction = await open({ session, desks, useProfileSlugs: true });
   assert.equal(session.size, 0);
   assert.equal(prediction.scheduleReads(), 0);
   assert.equal(prediction.label(), "一键填入");

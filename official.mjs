@@ -20,11 +20,13 @@ function isCurrent(snapshot) {
     typeof snapshot.season?.id === "string" && Boolean(snapshot.season.phase);
 }
 
-function ranksOf(rows) {
+function ranksOf(rows, keyOf = row => row.id) {
   const ranks = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (!row?.id || !Number.isInteger(row.rank) || row.rank < 1) continue;
-    ranks.set(row.id, ranks.has(row.id) ? null : row.rank);
+    if (!Number.isInteger(row?.rank) || row.rank < 1) continue;
+    const key = keyOf(row);
+    if (!key) continue;
+    ranks.set(key, ranks.has(key) ? null : row.rank);
   }
   return ranks;
 }
@@ -35,7 +37,10 @@ function makeMatchData(games, standings, date) {
     standings.season.id === games.season.id && standings.season.phase === games.season.phase
     ? standings.ranking : null;
   const groups = Array.isArray(ranking?.groups) ? ranking.groups : [];
-  const playerRanks = ranksOf(groups.find(group => group?.name === "個人スコア")?.rows);
+  const playerRows = groups.find(group => group?.name === "個人スコア")?.rows;
+  const playerRanks = ranksOf(playerRows);
+  // Before play, the official lineup can use a profile slug in place of the ranking ID.
+  const playerRanksByName = ranksOf(playerRows, row => normalizeName(row.name));
   const teamRanks = ranksOf(ranking?.teams);
 
   const tables = [0, 1].map(desk => {
@@ -53,7 +58,8 @@ function makeMatchData(games, standings, date) {
       id: player.playerId,
       name: player.name,
       team: player.team ?? "",
-      playerRank: playerRanks.get(player.playerId) ?? null,
+      playerRank: playerRanks.has(player.playerId) ? playerRanks.get(player.playerId) :
+        playerRanksByName.get(normalizeName(player.name)) ?? null,
       teamRank: teamRanks.get(player.teamId) ?? null
     })) : [];
     return { desk, lineup };
