@@ -23,18 +23,24 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     </div>
     ${state === "open" ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
-      '<button class="mlch-fill">一键填入</button><div class="mlch-home-actions">更多设置</div></section></aside>' :
+      '<div class="mlch-panel-body"><button class="mlch-fill">一键填入</button>' +
+      '<div class="mlch-home-actions">更多设置</div></div></section>' +
+      '<section class="mlch-panel" hidden><header class="mlch-header">更多设置</header>' +
+      '<div class="mlch-panel-body">覆盖原有卡片</div></section>' +
+      '<section class="mlch-panel" hidden><header class="mlch-header">分享预测</header>' +
+      '<div class="mlch-panel-body"><div style="height:700px"></div></div>' +
+      '<div class="mlch-actions mlch-share-actions"><button>复制图片</button></div></section></aside>' :
       state === "closed" ? '<aside class="mlch-sidebar" data-mlch-collapsed>' +
-      '<button class="mlch-reopen">展开预测助手</button></aside>' : ''}`;
-  const scenarios = [[1200, "open"], [900, "open"], [899, "open"], [375, "none"],
+      '<button class="mlch-reopen">预测助手</button></aside>' : ''}`;
+  const scenarios = [[1200, "open", 720], [900, "open", 340], [899, "open"], [375, "none"],
     [1200, "none"], [1200, "closed"], [900, "closed"]];
   const fixture = `<!doctype html><body><script>
     const pages = ${JSON.stringify(Object.fromEntries(["open", "closed", "none"].map(state => [state, sample(state)])))};
     const scenarios = ${JSON.stringify(scenarios)};
-    Promise.all(scenarios.map(([width, sidebar]) => new Promise(resolve => {
+    Promise.all(scenarios.map(([width, sidebar, height = 480]) => new Promise(resolve => {
       const frame = document.createElement("iframe");
       frame.width = width;
-      frame.height = 480;
+      frame.height = height;
       frame.onload = () => {
         const doc = frame.contentDocument;
         const rect = selector => {
@@ -47,9 +53,18 @@ test("the phone stays centered and fixed controls follow it with the assistant o
           return { clip: style.clipPath, pointerEvents: style.pointerEvents };
         });
         const actionsGap = panel && rect(".mlch-home-actions").top - rect(".mlch-fill").bottom;
+        const panels = Array.from(doc.querySelectorAll(".mlch-panel"));
+        const panelHeights = panels.map(current => {
+          for (const item of panels) item.hidden = item !== current;
+          return current.getBoundingClientRect().height;
+        });
+        const shareBody = panels.at(-1)?.querySelector(".mlch-panel-body");
+        const shareActions = rect(".mlch-share-actions");
+        const shareScrolls = shareBody?.scrollHeight > shareBody?.clientHeight;
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
-            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, actionsGap });
+            rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, actionsGap,
+          panelHeights, shareActions, shareScrolls });
       };
       frame.srcdoc = pages[sidebar];
       document.body.append(frame);
@@ -69,8 +84,9 @@ test("the phone stays centered and fixed controls follow it with the assistant o
     assert.ok(output, "Chrome must report the rendered geometry");
     const results = JSON.parse(Buffer.from(output, "base64").toString("utf8"));
     assert.equal(results.length, scenarios.length);
-    for (const [index, { width, phone, sidebar, fixed, reopen, decoration, actionsGap }] of results.entries()) {
-      const [viewport, state] = scenarios[index];
+    for (const [index, result] of results.entries()) {
+      const { width, phone, sidebar, fixed, reopen, decoration, actionsGap, panelHeights, shareActions, shareScrolls } = result;
+      const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
       assert.ok(Math.abs(phone.left - (width - phone.right)) <= 1, `Unequal margins at ${viewport}px`);
@@ -79,7 +95,10 @@ test("the phone stays centered and fixed controls follow it with the assistant o
         assert.ok(sidebar.right <= width - 15, `The assistant overflows at ${viewport}px`);
       }
       if (showSidebar && state === "open") {
-        assert.equal(actionsGap, 26);
+        assert.equal(actionsGap, 8);
+        assert.deepEqual(panelHeights, Array(3).fill(Math.min(480, height - 32)));
+        assert.ok(shareScrolls);
+        assert.ok(shareActions.bottom <= sidebar.bottom);
         for (const part of decoration) {
           assert.match(part.clip, /^polygon\(/);
           assert.equal(part.pointerEvents, "none");

@@ -307,7 +307,7 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   const [settings] = panel.querySelector(".mlch-home-actions").children;
   settings.dispatchEvent(new Event("click"));
   assert.equal(panel.querySelector(".mlch-author").children[1].textContent, "豬頭神龍");
-  assert.equal(panel.querySelector(".mlch-author").parentNode.hidden, false);
+  assert.equal(panel.querySelector(".mlch-author").closest(".mlch-panel").hidden, false);
   const links = panel.querySelectorAll(".mlch-social");
   assert.deepEqual(links.map(link => [link.href, link.target]), [
     ["https://github.com/5h1nRyu", "_blank"],
@@ -346,6 +346,24 @@ test("the assistant is disabled with a closed prediction or missing lineup", asy
   }
 });
 
+test("sharing navigates directly to the prediction page and restores the share panel once", async () => {
+  const session = new Map();
+  const home = await open({ pathname: "/home", session, closed: true });
+  home.document.querySelector(".mlch-home-actions").children[1].dispatchEvent(new Event("click"));
+  assert.deepEqual(home.navigations, ["/mvp/mleague"]);
+  assert.equal(session.size, 1);
+
+  const prediction = await open({ session, selections: [] });
+  const share = prediction.document.querySelector(".mlch-share-message");
+  assert.equal(share.closest(".mlch-panel").hidden, false);
+  assert.equal(prediction.document.querySelector(".mlch-share-link"), null);
+  assert.equal(session.size, 0);
+  assert.equal(prediction.tables[0].component.updated.length, 0);
+
+  const reopened = await open({ session });
+  assert.equal(reopened.document.querySelector(".mlch-share-message").closest(".mlch-panel").hidden, true);
+});
+
 test("prediction inventory auto-filters on lineup and native eligibility", async () => {
   const site = await open();
   const cards = site.openPicker();
@@ -368,9 +386,11 @@ test("panel preferences survive reload and exclude already selected players when
     ["按个人排名", "按卡片倍率", "按队伍排名"]);
   choices[2].checked = true;
   choices[2].dispatchEvent(new Event("change"));
-  overwrite.parentNode.parentNode.querySelector(".mlch-collapse").dispatchEvent(new Event("click"));
+  overwrite.closest(".mlch-panel").querySelector(".mlch-collapse").dispatchEvent(new Event("click"));
   assert.equal(sidebar.hasAttribute("data-mlch-collapsed"), true);
-  assert.equal(sidebar.querySelector(".mlch-reopen").hidden, false);
+  const reopenButton = sidebar.querySelector(".mlch-reopen");
+  assert.equal(reopenButton.hidden, false);
+  assert.deepEqual(reopenButton.children.map(child => child.textContent), ["预测助手"]);
 
   const reopened = await open({ saved, selections: [3, null, null, null] });
   const restored = reopened.document.querySelector(".mlch-sidebar");

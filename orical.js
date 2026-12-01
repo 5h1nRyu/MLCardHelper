@@ -37,13 +37,13 @@ function mlchStartCardHelper(window, requestMatchData) {
   let waiting = false;
   let scheduled = false;
   let activeFill;
-  let panelPage = restoreSharePage();
+  let panelPage = restorePending(pendingShareKey) ? "share" : "home";
   const panel = createPanel();
   let shareKey = "";
   let shareRender;
   let shareImageUrl = "";
   let shareBlob;
-  let queuedFillUntil = restorePendingFill();
+  let queuedFillUntil = restorePending(pendingKey);
   let navigating = false;
   if (queuedFillUntil) setTimeout(queueRefresh, queuedFillUntil - Date.now());
   let schedules = [];
@@ -76,20 +76,6 @@ function mlchStartCardHelper(window, requestMatchData) {
       // Keep the choice for this page if browser storage is unavailable.
     }
     queueRefresh();
-  }
-
-  function restoreSharePage() {
-    if (route.test(location.pathname)) {
-      try {
-        if (window.sessionStorage.getItem(pendingShareKey)) {
-          window.sessionStorage.removeItem(pendingShareKey);
-          return "share";
-        }
-      } catch {
-        // The share page can also be opened from the prediction page.
-      }
-    }
-    return "home";
   }
 
   function visit(vnode, callback) {
@@ -422,15 +408,22 @@ function mlchStartCardHelper(window, requestMatchData) {
     }
   }
 
-  function restorePendingFill() {
+  function restorePending(key) {
     if (!route.test(location.pathname)) return 0;
     try {
-      const expires = Number(window.sessionStorage.getItem(pendingKey));
-      window.sessionStorage.removeItem(pendingKey);
+      const expires = Number(window.sessionStorage.getItem(key));
+      window.sessionStorage.removeItem(key);
       return expires > Date.now() && expires <= Date.now() + pendingDuration ? expires : 0;
     } catch {
       return 0;
     }
+  }
+
+  function predictionRouter() {
+    const app = document.getElementById("__nuxt");
+    const properties = app?.__vue_app__?.config?.globalProperties ??
+      app?._vnode?.component?.appContext?.config?.globalProperties;
+    return properties?.$router ?? properties?.$nuxt?.$router;
   }
 
   function startFill() {
@@ -448,10 +441,7 @@ function mlchStartCardHelper(window, requestMatchData) {
       navigating = true;
     } catch {
       // Nuxt can carry the pending operation in this document if storage is blocked.
-      const app = document.getElementById("__nuxt");
-      const properties = app?.__vue_app__?.config?.globalProperties ??
-        app?._vnode?.component?.appContext?.config?.globalProperties;
-      const router = properties?.$router ?? properties?.$nuxt?.$router;
+      const router = predictionRouter();
       if (!router) return;
       queuedFillUntil = expires;
       setTimeout(queueRefresh, pendingDuration);
@@ -461,6 +451,25 @@ function mlchStartCardHelper(window, requestMatchData) {
       });
     }
     queueRefresh();
+  }
+
+  function startShare() {
+    if (route.test(location.pathname)) {
+      openPanel("share");
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(pendingShareKey, String(Date.now() + pendingDuration));
+    } catch {
+      const router = predictionRouter();
+      if (router) {
+        Promise.resolve().then(() => router.push(predictionPath)).then(() => {
+          if (route.test(location.pathname)) openPanel("share");
+        }, queueRefresh);
+        return;
+      }
+    }
+    location.assign(predictionPath);
   }
 
   function canFillFromHere() {
@@ -507,7 +516,7 @@ function mlchStartCardHelper(window, requestMatchData) {
       back: "M20 12H4l6-6 M4 12l6 6",
       settings: "M4 7h16 M4 17h16 M8 4v6 M16 14v6",
       share: "M14 4h6v6 M20 4l-9 9 M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
-      collapse: "M9 5l7 7-7 7",
+      collapse: "M14 6l-6 6 6 6 M4 6v12",
       download: "M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4",
       copy: "M8 8h12v12H8z M5 16H4V4h12v1"
     };
@@ -534,7 +543,7 @@ function mlchStartCardHelper(window, requestMatchData) {
   function action(className, shape, label, handler, iconOnly = false) {
     const button = element("button", className);
     button.type = "button";
-    button.append(icon(shape));
+    if (shape) button.append(icon(shape));
     if (iconOnly) {
       button.setAttribute("aria-label", label);
       button.title = label;
@@ -578,12 +587,13 @@ function mlchStartCardHelper(window, requestMatchData) {
       action("mlch-symbol mlch-header-action", "back", "返回预测助手", () => openPanel("home"), true);
     header.append(leading, element("h2", "", title),
       action("mlch-collapse", "collapse", "收起预测助手", () => changeCollapsed(true), true));
-    section.append(header);
-    return section;
+    const content = element("div", "mlch-panel-body");
+    section.append(header, content);
+    return { section, content };
   }
 
   function createPanel() {
-    const home = pageSection("预测助手", true);
+    const { section: home, content: homeContent } = pageSection("预测助手", true);
     const descriptions = [
       ["bolt", "一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
       ["swap", "长按换位", "长按已选卡片可以更换顺位"],
@@ -594,23 +604,23 @@ function mlchStartCardHelper(window, requestMatchData) {
       const text = element("div", "mlch-feature-text");
       text.append(element("h3", "", title), element("p", "", description));
       feature.append(symbol(shape), text);
-      home.append(feature);
+      homeContent.append(feature);
     }
     const fillButton = action("mlch-fill", "bolt", "预测尚未开始", startFill);
     fillButton.disabled = true;
-    const settings = pageSection("更多设置");
-    const share = pageSection("分享预测");
+    const { section: settings, content: settingsContent } = pageSection("更多设置");
+    const { section: share, content: shareContent } = pageSection("分享预测");
     const settingsButton = action("mlch-secondary", "settings", "更多设置", () => {
       panel.homeFocus = settingsButton;
       openPanel("settings");
     });
     const shareButton = action("mlch-secondary", "share", "分享预测", () => {
       panel.homeFocus = shareButton;
-      openPanel("share");
+      startShare();
     });
     const actions = element("div", "mlch-actions mlch-home-actions");
     actions.append(settingsButton, shareButton);
-    home.append(fillButton, actions);
+    homeContent.append(fillButton, actions);
 
     const coverage = element("label", "mlch-coverage");
     const overwrite = element("input", "mlch-overwrite");
@@ -631,7 +641,7 @@ function mlchStartCardHelper(window, requestMatchData) {
       option.append(input, element("span", "", label));
       orders.append(option);
     }
-    settings.append(coverage, orders);
+    settingsContent.append(coverage, orders);
 
     const author = element("div", "mlch-author");
     const avatar = element("span", "mlch-avatar");
@@ -650,34 +660,26 @@ function mlchStartCardHelper(window, requestMatchData) {
       link.append(icon(name));
       author.append(link);
     }
-    settings.append(author);
+    settingsContent.append(author);
 
     const preview = element("img", "mlch-share-preview");
     preview.alt = "着顺预测分享图";
     preview.hidden = true;
     const message = element("p", "mlch-share-message", "还没有可分享的预测");
     message.setAttribute("role", "status");
-    const link = element("a", "mlch-secondary mlch-share-link", "打开预测页");
-    link.href = predictionPath;
-    link.hidden = true;
-    link.addEventListener("click", () => {
-      try {
-        window.sessionStorage.setItem(pendingShareKey, "1");
-      } catch {
-        // Opening the prediction page remains useful without storage.
-      }
-    });
-    const shareActions = element("div", "mlch-actions");
+    shareContent.append(preview, message);
+    const shareActions = element("div", "mlch-actions mlch-share-actions");
     const save = action("mlch-secondary mlch-save", "download", "另存图片", savePrediction);
     const copy = action("mlch-secondary mlch-copy", "copy", "复制图片", copyPrediction);
     copy.disabled = save.disabled = true;
     const status = element("p", "mlch-share-status");
     status.setAttribute("role", "status");
     shareActions.append(save, copy);
-    share.append(preview, message, link, shareActions, status);
-    const toggle = action("mlch-reopen", "cards", "展开预测助手", () => changeCollapsed(false));
+    share.append(shareActions, status);
+    const toggle = action("mlch-reopen", null, "预测助手", () => changeCollapsed(false));
+    toggle.setAttribute("aria-expanded", "false");
     sidebar.append(toggle, home, settings, share);
-    return { pages: { home, settings, share }, fillButton, toggle, preview, message, link, save, copy, status };
+    return { pages: { home, settings, share }, fillButton, toggle, preview, message, save, copy, status };
   }
 
   function predictionForShare(view) {
@@ -733,17 +735,16 @@ function mlchStartCardHelper(window, requestMatchData) {
     panel.message.hidden = !text;
   }
 
-  function refreshShare(view, onPrediction) {
-    const matches = onPrediction ? predictionForShare(view) : [];
-    const key = JSON.stringify([onPrediction, matches]);
+  function refreshShare(view) {
+    const matches = predictionForShare(view);
+    const key = JSON.stringify(matches);
     if (key === shareKey) return;
     shareKey = key;
     const render = shareRender = {};
     closeShareImage();
     panel.status.textContent = "";
-    panel.link.hidden = onPrediction;
     if (!matches.length) {
-      showShareMessage(onPrediction ? "还没有可分享的预测" : "请在预测页查看当前选卡");
+      showShareMessage("还没有可分享的预测");
       return;
     }
     showShareMessage("正在生成分享图…");
@@ -947,6 +948,7 @@ function mlchStartCardHelper(window, requestMatchData) {
   function refresh() {
     const predictionPage = route.test(location.pathname);
     if (!predictionPage) {
+      if (panelPage === "share") panelPage = "home";
       cancelGesture();
       activeFill?.abort();
     } else if (swapMode && !currentSwap()) {
@@ -995,7 +997,7 @@ function mlchStartCardHelper(window, requestMatchData) {
       sidebar.remove();
     }
     if (wideLayout.matches && panelPage === "share" && !preferences.collapsed) {
-      refreshShare(view, predictionPage);
+      refreshShare(view);
     } else {
       clearShare();
     }

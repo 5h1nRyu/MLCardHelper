@@ -108,8 +108,11 @@
 
 .mlch-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
   isolation: isolate;
   box-sizing: border-box;
+  height: min(480px, 100%);
   margin: 0;
   padding: clamp(12px, 1.6vw, 22px);
   overflow: hidden;
@@ -120,6 +123,14 @@
   color: #f8fbf8;
   font: 14px/1.5 system-ui, sans-serif;
   overflow-wrap: anywhere;
+}
+
+.mlch-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #385443 transparent;
 }
 
 .mlch-panel::before,
@@ -150,6 +161,7 @@
 
 .mlch-header {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 12px;
   padding-bottom: 14px;
@@ -281,25 +293,45 @@
 .mlch-collapse {
   display: grid;
   place-items: center;
-  flex: 0 0 28px;
-  height: 30px;
+  flex: 0 0 32px;
+  height: 32px;
   padding: 0;
-  border: 1px solid #385443;
-  border-radius: 7px;
-  background: #213229;
-  color: #cff4da;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #a9cbb4;
+}
+
+.mlch-header .mlch-collapse .mlch-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.mlch-collapse:hover {
+  background: #294735;
+  color: #e2f9e9;
 }
 
 .mlch-reopen {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 10px;
+  display: block;
+  padding: 8px 12px;
   border: 1px solid #385443;
   border-radius: 8px;
   background: #213229;
   color: #f8fbf8;
   font: 650 13px/1.45 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mlch-sidebar[data-mlch-collapsed] .mlch-reopen {
+    animation: mlch-slide-left 150ms ease-out both;
+  }
+}
+
+@keyframes mlch-slide-left {
+  from { transform: translateX(8px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
 }
 
 .mlch-reopen:focus-visible {
@@ -309,12 +341,13 @@
 
 .mlch-actions {
   display: grid;
+  flex: 0 0 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 
 .mlch-home-actions {
-  margin-top: 26px;
+  margin-top: 8px;
 }
 
 .mlch-panel .mlch-secondary {
@@ -425,18 +458,22 @@
   outline-offset: 2px;
 }
 
+.mlch-panel .mlch-panel-body :is(a, button, input):focus-visible {
+  outline-offset: -2px;
+}
+
 .mlch-share-preview {
   display: block;
   width: 100%;
   height: auto;
   box-sizing: border-box;
-  margin: 14px 0 10px;
+  margin: 14px 0 0;
   border: 1px solid #3c5746;
   border-radius: 8px;
 }
 
 .mlch-panel .mlch-share-message {
-  margin: 14px 0 10px;
+  margin: 14px 0 0;
   padding: 22px 8px;
   border: 1px solid #3c5746;
   border-radius: 8px;
@@ -445,8 +482,8 @@
   text-align: center;
 }
 
-.mlch-share-link {
-  margin-bottom: 10px;
+.mlch-share-actions {
+  margin-top: 10px;
 }
 
 .mlch-panel .mlch-share-status:not(:empty) {
