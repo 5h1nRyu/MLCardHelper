@@ -431,6 +431,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     const job = new AbortController();
     const options = { ...preferences };
     activeFill = job;
+    renderFillButton(false);
     cancelGesture();
     queueRefresh();
     try {
@@ -479,14 +480,19 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     }
     if (!canFillFromHere()) return;
     const expires = Date.now() + pendingDuration;
+    navigating = true;
+    renderFillButton(false);
     try {
       window.sessionStorage.setItem(pendingKey, String(expires));
       location.assign(predictionPath);
-      navigating = true;
     } catch {
       // Nuxt can carry the pending operation in this document if storage is blocked.
+      navigating = false;
       const router = predictionRouter();
-      if (!router) return;
+      if (!router) {
+        queueRefresh();
+        return;
+      }
       queuedFillUntil = expires;
       setTimeout(queueRefresh, pendingDuration);
       Promise.resolve().then(() => router.push(predictionPath)).then(queueRefresh, () => {
@@ -642,9 +648,9 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     }
     const fillButton = action("mlch-fill", "bolt", "预测尚未开始", startFill);
     fillButton.disabled = true;
-    const { section: settings, content: settingsContent } = pageSection("更多设置");
+    const { section: settings, content: settingsContent } = pageSection("设置");
     const { section: share, content: shareContent } = pageSection("分享预测");
-    const settingsButton = action("mlch-symbol mlch-settings-button", "settings", "更多设置",
+    const settingsButton = action("mlch-symbol mlch-settings-button", "settings", "设置",
       () => openPanel("settings"), true);
 
     const coverage = element("label", "mlch-coverage");
@@ -654,7 +660,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     overwrite.addEventListener("change", () => setPreference("overwrite", overwrite.checked));
     coverage.append(element("span", "", "覆盖原有卡片"), overwrite);
     const orders = element("fieldset", "mlch-orders");
-    orders.append(element("legend", "", "排序策略"));
+    orders.append(element("legend", "", "默认排序策略"));
     for (const [key, label] of strategies) {
       const option = element("label", "mlch-order");
       const input = element("input", "mlch-strategy");
@@ -983,6 +989,14 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     hiddenCards.clear();
   }
 
+  function renderFillButton(ready) {
+    const busy = Boolean(activeFill || navigating || queuedFillUntil);
+    const { fillButton } = panel;
+    fillButton.disabled = busy || !ready;
+    const label = busy ? "处理中" : ready ? "一键填入" : "预测尚未开始";
+    if (fillButton.lastElementChild.textContent !== label) fillButton.lastElementChild.textContent = label;
+  }
+
   function refresh() {
     const predictionPage = route.test(location.pathname);
     if (!predictionPage) {
@@ -1022,12 +1036,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     }
     if (predictionPage || hiddenCards.size) filterModal(view);
 
-    const busy = Boolean(activeFill || navigating || queuedFillUntil);
-    const enabled = predictionPage ? tables.length > 0 : canFillFromHere();
-    const { fillButton } = panel;
-    fillButton.disabled = busy || !enabled;
-    const label = busy ? "正在填入…" : enabled ? "一键填入" : "预测尚未开始";
-    if (fillButton.lastElementChild.textContent !== label) fillButton.lastElementChild.textContent = label;
+    renderFillButton(predictionPage ? tables.length > 0 : canFillFromHere());
     if (wideLayout.matches && document.body) {
       renderPanel();
       if (!sidebar.isConnected) document.body.append(sidebar);

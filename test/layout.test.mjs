@@ -35,10 +35,10 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
       '<footer class="mlch-home-footer"><button class="mlch-fill">一键填入</button>' +
       '<div class="mlch-home-meta"><div class="mlch-author"><span class="mlch-avatar"></span>' +
       '<span class="mlch-author-name">豬頭神龍</span><a class="mlch-social"></a><a class="mlch-social"></a></div>' +
-      '<button class="mlch-symbol mlch-settings-button" aria-label="更多设置"></button></div></footer></section>' +
-      '<section class="mlch-panel" hidden><header class="mlch-header"><span class="mlch-symbol"></span><h2>更多设置</h2></header>' +
+      '<button class="mlch-symbol mlch-settings-button" aria-label="设置"></button></div></footer></section>' +
+      '<section class="mlch-panel" hidden><header class="mlch-header"><span class="mlch-symbol"></span><h2>设置</h2></header>' +
       '<div class="mlch-panel-body"><label class="mlch-coverage">覆盖原有卡片<input type="checkbox"></label>' +
-      '<fieldset class="mlch-orders"><legend>排序策略</legend>' + options + '</fieldset></div>' +
+      '<fieldset class="mlch-orders"><legend>默认排序策略</legend>' + options + '</fieldset></div>' +
       '<footer class="mlch-settings-footer"><span class="mlch-version-label">当前版本</span>' +
       '<span class="mlch-version">v9.8.7</span></footer></section></div>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">分享预测</header>' +

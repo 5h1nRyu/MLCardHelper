@@ -345,7 +345,7 @@ test("a single assistant carries a user-triggered fill from a site page to both 
     ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
   ]);
   const settings = panel.querySelector(".mlch-settings-button");
-  assert.equal(settings.attributes.get("aria-label"), "更多设置");
+  assert.equal(settings.attributes.get("aria-label"), "设置");
   assert.equal(settings.children.length, 1);
   assert.equal(settings.children[0].attributes.get("aria-hidden"), "true");
   assert.equal(settings.parentNode.lastElementChild, settings);
@@ -359,16 +359,21 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.equal(panel.querySelector(".mlch-home-footer").querySelectorAll(".mlch-secondary").length, 0);
   assert.equal(panel.querySelector(".mlch-version").closest(".mlch-panel").hidden, true);
   settings.dispatchEvent(new Event("click"));
+  const orders = panel.querySelector(".mlch-orders");
+  assert.equal(orders.closest(".mlch-panel").firstElementChild.lastElementChild.textContent, "设置");
+  assert.equal(orders.firstElementChild.textContent, "默认排序策略");
   assert.equal(panel.querySelector(".mlch-author").closest(".mlch-panel").hidden, true);
   assert.equal(panel.querySelector(".mlch-version-label").textContent, "当前版本");
   assert.equal(panel.querySelector(".mlch-version").textContent, "v" + manifest.version);
   assert.equal(panel.querySelector(".mlch-version").closest(".mlch-panel").hidden, false);
   panel.querySelector(".mlch-header-action").dispatchEvent(new Event("click"));
   home.button().dispatchEvent(new Event("click"));
+  assert.equal(home.label(), "处理中");
+  assert.equal(home.button().disabled, true);
   await home.refresh();
   assert.deepEqual(home.navigations, ["/mvp/mleague"]);
   assert.equal(session.size, 1);
-  assert.equal(home.label(), "正在填入…");
+  assert.equal(home.label(), "处理中");
 
   const prediction = await open({ session, desks, useProfileSlugs: true });
   assert.equal(session.size, 0);
@@ -380,6 +385,28 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   }
   const reopened = await open({ session, desks });
   assert.ok(reopened.tables.every(({ component }) => component.updated.length === 0));
+});
+
+test("the fill button remains disabled with the processing label until card requests finish", async () => {
+  const site = await open();
+  const { promise, resolve } = Promise.withResolvers();
+  const request = site.$Classes.CardUser.request;
+  const getCards = request.getCardUsers;
+  request.getCardUsers = async params => {
+    await promise;
+    return getCards(params);
+  };
+  site.button().dispatchEvent(new Event("click"));
+  assert.equal(site.label(), "处理中");
+  await site.refresh();
+  assert.equal(site.label(), "处理中");
+  assert.equal(site.button().disabled, true);
+
+  resolve();
+  await setImmediate();
+  await site.refresh();
+  assert.equal(site.label(), "一键填入");
+  assert.equal(site.button().disabled, false);
 });
 
 test("the assistant is disabled with a closed prediction or missing lineup", async () => {
