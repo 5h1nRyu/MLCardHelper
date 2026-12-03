@@ -7,10 +7,10 @@ const root = new URL("../", import.meta.url);
 const read = path => readFile(new URL(path, root), "utf8");
 const repository = "https://github.com/5h1nRyu/MLCardHelper";
 const releaseAssets = repository + "/releases/latest/download/";
-const [manifestText, phoneIdentity, phoneLayout, officialModule, orical, css, userscript] =
+const [manifestText, phoneIdentity, phoneLayout, officialModule, orical, css, userscript, license] =
   await Promise.all([
     "manifest.json", "phone-identity.js", "phone-layout.js", "official.mjs",
-    "orical.js", "orical.css", "userscript/start.js"
+    "orical.js", "orical.css", "userscript/start.js", "LICENSE"
   ].map(read));
 const { version } = JSON.parse(manifestText);
 const args = process.argv.slice(2);
@@ -25,6 +25,7 @@ const metadata = [
   "// @namespace    " + repository,
   "// @version      " + version,
   "// @description  ORICAL 着顺预测的卡牌筛选、一键填入和长按换位",
+  "// @license      MIT",
   "// @match        https://m-league.orical.jp/*",
   "// @run-at       document-start",
   "// @noframes",
@@ -49,6 +50,7 @@ const indent = (source, spaces) => source.trimEnd().split("\n")
 
 const bundle = [
   metadata,
+  "/*\n" + license.trimEnd() + "\n*/",
   "(() => {",
   '  "use strict";',
   "  const { document, location, navigator } = unsafeWindow;",
@@ -84,7 +86,8 @@ await Promise.all([
 
 if (args.includes("--extension-zip")) {
   const extensionFiles = [
-    "README.md", "manifest.json", "background.js", "phone-rules.json", "phone-identity.js",
+    "README.md", "LICENSE", "manifest.json", "background.js", "phone-rules.json", "phone-identity.js",
+    "docs/screenshots/assistant.png", "docs/screenshots/settings.png",
     "phone-layout.js", "official.mjs", "official-bridge.js", "orical.js", "orical-entry.js", "orical.css"
   ];
   execFileSync("zip", ["-q", "-FS", "dist/MLCardHelper-extension.zip", ...extensionFiles], {

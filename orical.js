@@ -591,6 +591,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   function renderPanel() {
     sidebar.toggleAttribute("data-mlch-collapsed", collapsed);
     panel.toggle.hidden = !collapsed;
+    panel.stack.hidden = collapsed || panelPage === "share";
     for (const [page, section] of Object.entries(panel.pages)) {
       section.hidden = collapsed || page !== panelPage;
     }
@@ -711,8 +712,10 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     share.append(shareActions, status);
     const toggle = action("mlch-reopen", null, "预测助手", () => changeCollapsed(false));
     toggle.setAttribute("aria-expanded", "false");
-    sidebar.append(toggle, home, settings, share);
-    return { pages: { home, settings, share }, fillButton, settingsButton, toggle, preview, message, save, copy, status };
+    const stack = element("div", "mlch-panel-stack");
+    stack.append(home, settings);
+    sidebar.append(toggle, stack, share);
+    return { pages: { home, settings, share }, stack, fillButton, settingsButton, toggle, preview, message, save, copy, status };
   }
 
   function predictionForShare(view) {

@@ -247,6 +247,8 @@ test("generated userscript and update metadata use the same extension version", 
   assert.equal(metadata.match(/^\/\/ @updateURL\s+(\S+)$/m)[1], release + "MLCardHelper.meta.js");
   assert.equal(metadata.match(/^\/\/ @downloadURL\s+(\S+)$/m)[1], release + "MLCardHelper.user.js");
   assert.match(metadata, /^\/\/ @connect\s+m-league\.jp$/m);
+  assert.match(metadata, /^\/\/ @license\s+MIT$/m);
+  assert.ok(script.includes(read("LICENSE").trimEnd()));
   assert.doesNotMatch(metadata, /@require|@resource/);
 });
 

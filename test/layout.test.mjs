@@ -29,7 +29,7 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
         <div class="mvp-select-collapsed-wrapper"></div></div>
       <div id="teleports"><div class="m--popup-base"></div></div>
     </div>
-    ${state === "open" ? '<aside class="mlch-sidebar"><section class="mlch-panel">' +
+    ${state === "open" ? '<aside class="mlch-sidebar"><div class="mlch-panel-stack"><section class="mlch-panel">' +
       '<header class="mlch-header"><span class="mlch-symbol"></span><h2>预测助手</h2></header>' +
       '<div class="mlch-panel-body">' + features + '</div>' +
       '<footer class="mlch-home-footer"><button class="mlch-fill">一键填入</button>' +
@@ -40,7 +40,7 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
       '<div class="mlch-panel-body"><label class="mlch-coverage">覆盖原有卡片<input type="checkbox"></label>' +
       '<fieldset class="mlch-orders"><legend>排序策略</legend>' + options + '</fieldset></div>' +
       '<footer class="mlch-settings-footer"><span class="mlch-version-label">当前版本</span>' +
-      '<span class="mlch-version">v9.8.7</span></footer></section>' +
+      '<span class="mlch-version">v9.8.7</span></footer></section></div>' +
       '<section class="mlch-panel" hidden><header class="mlch-header">分享预测</header>' +
       '<div class="mlch-panel-body"><div style="height:700px"></div></div>' +
       '<div class="mlch-actions mlch-share-actions"><button>复制图片</button></div></section></aside>' :
@@ -75,8 +75,10 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
         const panels = Array.from(doc.querySelectorAll(".mlch-panel"));
         const footers = [];
         const scrolls = [];
+        const stack = doc.querySelector(".mlch-panel-stack");
         let version;
         const panelHeights = panels.map(current => {
+          stack.hidden = current.parentElement !== stack;
           for (const item of panels) item.hidden = item !== current;
           const bounds = current.getBoundingClientRect();
           const footer = current.querySelector("footer")?.getBoundingClientRect();
@@ -88,10 +90,12 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
           return current.getBoundingClientRect().height;
         });
         const shareActions = rect(".mlch-share-actions");
+        const collapsed = doc.querySelector(".mlch-sidebar[data-mlch-collapsed]");
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
             rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, meta, author, settings,
-          panelHeights, shareActions, scrolls, footers, version, featureGap, descriptionLineHeight });
+          panelHeights, shareActions, scrolls, footers, version, featureGap, descriptionLineHeight,
+          collapsedOverflow: collapsed && frame.contentWindow.getComputedStyle(collapsed).overflow });
       };
       frame.srcdoc = pages[sidebar];
       document.body.append(frame);
@@ -113,7 +117,7 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
       const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, panelHeights,
-        shareActions, scrolls, footers, version, featureGap, descriptionLineHeight } = result;
+        shareActions, scrolls, footers, version, featureGap, descriptionLineHeight, collapsedOverflow } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
@@ -122,13 +126,15 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
         assert.ok(Math.abs(sidebar.left - phone.right - 16) <= 1);
         assert.ok(sidebar.right <= width - 15, `The assistant overflows at ${viewport}px`);
       }
+      if (showSidebar && state === "closed") assert.equal(collapsedOverflow, "clip");
       if (showSidebar && state === "open") {
         assert.equal(settings.right, meta.right);
         assert.ok(settings.left >= author.right + 7);
-        assert.ok(panelHeights.every(panelHeight => panelHeight <= height - 32));
+        assert.ok(panelHeights.every(panelHeight => panelHeight <= height - 32),
+          `Panels at ${viewport} × ${height}: ${panelHeights.join(", ")}`);
+        assert.equal(panelHeights[0], panelHeights[1]);
         assert.equal(footers.length, 2);
-        assert.ok(footers.every(gap => gap >= 12 && gap <= 23));
-        assert.equal(footers[0], footers[1]);
+        assert.ok(footers.every(gap => gap >= 12));
         assert.equal(version.label.left, version.footer.left);
         assert.equal(version.value.left - version.label.right, 6);
         if (height === 720) {

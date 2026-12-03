@@ -82,8 +82,9 @@
 }
 
 .mlch-sidebar {
+  --mlch-sidebar-inset: 16px;
   position: fixed;
-  inset-block: 16px;
+  inset-block: var(--mlch-sidebar-inset);
   left: calc(var(--mlch-phone-left) + var(--mlch-phone-width) + var(--mlch-column-gap));
   width: var(--mlch-sidebar-width);
   box-sizing: border-box;
@@ -94,10 +95,28 @@
 .mlch-sidebar[data-mlch-collapsed] {
   width: auto;
   bottom: auto;
+  overflow: clip;
 }
 
 .mlch-sidebar [hidden] {
   display: none !important;
+}
+
+.mlch-panel-stack {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  max-height: calc(100dvh - 2 * var(--mlch-sidebar-inset));
+}
+
+.mlch-panel-stack > .mlch-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+/* The inactive page still contributes its natural height to the shared row. */
+.mlch-panel-stack > .mlch-panel[hidden] {
+  display: flex !important;
+  visibility: hidden;
 }
 
 @media (width < 900px) {
@@ -322,16 +341,15 @@
   gap: 7px;
 }
 
-.mlch-home-footer,
-.mlch-settings-footer {
-  flex: 0 0 auto;
-}
-
 .mlch-home-footer {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   margin-top: 8px;
 }
 
 .mlch-settings-footer {
+  flex: 0 0 auto;
   margin-top: 10px;
 }
 
@@ -482,7 +500,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: auto;
+  padding-top: 10px;
 }
 
 .mlch-settings-button {
@@ -504,6 +523,7 @@
 
 .mlch-author {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 5px;
   min-width: 0;
