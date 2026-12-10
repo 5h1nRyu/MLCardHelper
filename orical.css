@@ -34,6 +34,8 @@
 }
 
 #__nuxt .e2e--layout-header {
+  width: var(--mlch-phone-width);
+  max-width: 100%;
   left: var(--mlch-phone-left);
   right: auto;
 }

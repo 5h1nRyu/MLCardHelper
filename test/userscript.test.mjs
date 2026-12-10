@@ -340,7 +340,7 @@ test("a single assistant carries a user-triggered fill from a site page to both 
   assert.equal(panel.children.filter(child => !child.hidden).length, 1);
   const features = panel.querySelectorAll(".mlch-feature-text");
   assert.deepEqual(features.map(feature => feature.children.map(item => item.textContent)), [
-    ["一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
+    ["一键填入", "自动读取官网对阵并填入选手最高倍率卡片"],
     ["长按换位", "长按已选卡片可以更换顺位"],
     ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
   ]);

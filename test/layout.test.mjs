@@ -11,7 +11,7 @@ const chrome = process.env.MLCH_CHROME;
 test("the phone stays centered and the assistant fits its content", { skip: !chrome }, () => {
   const css = readFileSync(new URL("../orical.css", import.meta.url), "utf8");
   const features = [
-    ["一键填入", "自动读取官网信息并填入各选手最高倍率卡片"],
+    ["一键填入", "自动读取官网对阵并填入选手最高倍率卡片"],
     ["长按换位", "长按已选卡片可以更换顺位"],
     ["卡片筛选", "预测卡库仅显示本场参赛选手的可用卡片"]
   ].map(([title, text]) => '<div class="mlch-feature"><span class="mlch-symbol"></span>' +
@@ -21,11 +21,17 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
   const sample = state => `<!doctype html><style>
     body { margin: 0 }
     #__nuxt { height: 900px }
-    .e2e--layout-header, .m--popup-base, .o--nav-bar { position: fixed; left: 0; right: 0 }
+    .parent-fit-top { top: 0; left: 0; right: 0 }
+    .fixed, .m--popup-base, .o--nav-bar { position: fixed; left: 0; right: 0 }
+    .account-row { display: flex; justify-content: space-between; padding: 0 10px }
+    .account-name { width: 130px }
+    .account-wallet { width: 135px }
     .mvp-select-collapsed-wrapper { position: fixed; right: 10px; width: 50px }
     </style><style>${css}</style>
     <div id="mlch-phone">
-      <div id="__nuxt"><header class="e2e--layout-header"></header><nav class="o--nav-bar"></nav>
+      <div id="__nuxt"><header class="e2e--layout-header parent-fit-top fixed">
+        <div class="account-row"><span class="account-name">Account</span><span class="account-wallet">Wallet</span></div>
+      </header><nav class="o--nav-bar"></nav>
         <div class="mvp-select-collapsed-wrapper"></div></div>
       <div id="teleports"><div class="m--popup-base"></div></div>
     </div>
@@ -94,7 +100,7 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
             rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, meta, author, settings,
-          panelHeights, shareActions, scrolls, footers, version, featureGap, descriptionLineHeight,
+          wallet: rect(".account-wallet"), panelHeights, shareActions, scrolls, footers, version, featureGap, descriptionLineHeight,
           collapsedOverflow: collapsed && frame.contentWindow.getComputedStyle(collapsed).overflow });
       };
       frame.srcdoc = pages[sidebar];
@@ -116,7 +122,7 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
     const results = JSON.parse(Buffer.from(output, "base64").toString("utf8"));
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
-      const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, panelHeights,
+      const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, wallet, panelHeights,
         shareActions, scrolls, footers, version, featureGap, descriptionLineHeight, collapsedOverflow } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
@@ -150,8 +156,12 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
           assert.equal(part.pointerEvents, "none");
         }
       }
-      for (const item of fixed) assert.ok(Math.abs(item.left - phone.left) <= 1);
-      assert.ok(Math.abs(fixed.at(-1).right - phone.right) <= 1);
+      for (const item of fixed) {
+        assert.ok(Math.abs(item.left - phone.left) <= 1);
+        assert.ok(Math.abs(item.right - phone.right) <= 1,
+          `Fixed element ends at ${item.right}px, expected ${phone.right}px at ${viewport}px`);
+      }
+      assert.ok(Math.abs(wallet.right - phone.right + 10) <= 1);
       assert.ok(Math.abs(reopen.right - phone.right + 10) <= 1,
         `Reopen control ends at ${reopen.right}px, expected ${phone.right - 10}px at ${viewport}px`);
     }
