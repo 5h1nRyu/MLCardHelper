@@ -409,18 +409,44 @@ test("the fill button remains disabled with the processing label until card requ
   assert.equal(site.button().disabled, false);
 });
 
-test("the assistant is disabled with a closed prediction or missing lineup", async () => {
+test("the disabled button distinguishes a closed prediction from missing lineups", async () => {
   for (const pathname of ["/home", "/mvp/mleague"]) {
-    for (const blocked of [{ closed: true }, { hasLineup: false }]) {
+    for (const { label, ...blocked } of [
+      { closed: true, label: "预测尚未开始" },
+      { closed: true, hasLineup: false, label: "预测尚未开始" },
+      { hasLineup: false, label: "对阵尚未更新" },
+      { hasStandings: false, label: "预测尚未开始" }
+    ]) {
       const site = await open({ pathname, ...blocked });
       assert.equal(site.button().disabled, true);
-      assert.equal(site.label(), "预测尚未开始");
+      assert.equal(site.label(), label, pathname);
       site.button().dispatchEvent(new Event("click"));
       await site.refresh();
       assert.equal(site.navigations.length, 0);
       assert.equal(site.tables[0].component.updated.length, 0);
       assert.equal(site.document.querySelector(".mlch-share-message").closest(".mlch-panel").hidden, true);
     }
+  }
+});
+
+test("the fill button becomes available when the open prediction gets its first lineup", async () => {
+  for (const pathname of ["/home", "/mvp/mleague"]) {
+    let receiveGames;
+    const site = await open({ pathname, desks: ["aTable", "bTable"], request(options) {
+      if (options.url.endsWith("games")) {
+        receiveGames = () => options.onload({ status: 200, response: games });
+      } else {
+        queueMicrotask(() => options.onload({ status: 200, response: standings }));
+      }
+      return { abort() {} };
+    } });
+    assert.equal(site.label(), "对阵尚未更新", pathname);
+    assert.equal(site.button().disabled, true);
+    receiveGames();
+    await setImmediate();
+    await site.refresh();
+    assert.equal(site.label(), "一键填入", pathname);
+    assert.equal(site.button().disabled, false);
   }
 });
 
@@ -612,7 +638,7 @@ test("stalled Tampermonkey calls leave a disabled button without an error messag
   await site.refresh();
   assert.equal(aborted, 2);
   assert.equal(site.button().disabled, true);
-  assert.equal(site.label(), "预测尚未开始");
+  assert.equal(site.label(), "对阵尚未更新");
   assert.equal(site.document.querySelector(".mlch-result"), null);
 });
 

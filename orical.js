@@ -109,19 +109,23 @@ function mlchStartCardHelper(window, requestMatchData, version) {
 
   function officialTable(table) {
     const gamble = table.props.gamble;
-    return isToday(gamble?.date) ? match?.tables?.[deskOf(table)] : null;
+    return isOnDate(gamble?.date, match?.date) ? match.tables?.[deskOf(table)] : null;
   }
 
-  function isToday(value) {
-    if (!match || !value) return false;
+  function isOnDate(value, day) {
+    if (!day || !value) return false;
     const date = new Date(value);
-    return Number.isFinite(date.getTime()) && japanDate.format(date) === match.date;
+    return Number.isFinite(date.getTime()) && japanDate.format(date) === day;
   }
 
-  function isOpen(gamble) {
+  function isOpen(gamble, today = japanDate.format(Date.now())) {
     const end = Date.parse(gamble?.predictEndsAt);
-    return gamble?.status === "bet_open" && isToday(gamble.date) &&
+    return gamble?.status === "bet_open" && isOnDate(gamble.date, today) &&
       (!Number.isFinite(end) || end > Date.now());
+  }
+
+  function isTableOpen(table) {
+    return !table.props.isReadonly && isOpen(table.props.gamble);
   }
 
   function classesOf(page) {
@@ -310,14 +314,17 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     return rosterRequest;
   }
 
+  function hasLineup(data) {
+    return data?.lineup?.length === 4;
+  }
+
   function canRank(data, strategy = preferences.strategy) {
-    return data?.lineup?.length === 4 && (strategy === "cardRate" || strategy === "random" ||
+    return hasLineup(data) && (strategy === "cardRate" || strategy === "random" ||
       data.lineup.every(player => Number.isInteger(player[strategy]) && player[strategy] > 0));
   }
 
   function canFillTable(table, options = preferences) {
-    return !table.props.isReadonly && isOpen(table.props.gamble) &&
-      canRank(officialTable(table), options.strategy);
+    return isTableOpen(table) && canRank(officialTable(table), options.strategy);
   }
 
   function hasSelection(slot) {
@@ -478,7 +485,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
       if (tables.length) fillTables(tables);
       return;
     }
-    if (!canFillFromHere()) return;
+    if (!scheduledLineups().some(data => canRank(data))) return;
     const expires = Date.now() + pendingDuration;
     navigating = true;
     renderFillButton(false);
@@ -503,15 +510,15 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     queueRefresh();
   }
 
-  function canFillFromHere() {
+  function scheduledLineups(today = japanDate.format(Date.now())) {
     // ORICAL reports the opening of the first desk as the site's prediction state.
-    return isOpen(schedules[0]) &&
-      schedules.some((gamble, desk) => isOpen(gamble) && canRank(match?.tables?.[desk]));
+    if (!isOpen(schedules[0], today)) return [];
+    const lineups = match?.date === today ? match.tables : undefined;
+    return schedules.flatMap((gamble, desk) => isOpen(gamble, today) ? [lineups?.[desk]] : []);
   }
 
-  function checkOutsideSchedule() {
-    const date = match?.date;
-    if (!match?.tables?.some(table => table.lineup.length === 4) || checkingSchedule ||
+  function checkOutsideSchedule(date) {
+    if (checkingSchedule ||
       (lastScheduleDate === date && Date.now() - lastScheduleRequest < 60000)) return;
     const classes = classesOf();
     if (!classes?.Gamble?.request?.getGambles) return;
@@ -520,7 +527,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     checkingSchedule = true;
     Promise.resolve().then(() => classes.Gamble.request.getGambles({ partnerId, date, returnGambleCards: false }))
       .then(result => {
-        schedules = Array.isArray(result) ? result.filter(gamble => isToday(gamble?.date))
+        schedules = Array.isArray(result) ? result.filter(gamble => isOnDate(gamble?.date, date))
           .sort((a, b) => a.id - b.id).slice(0, 2) : [];
       }, () => {
         schedules = [];
@@ -989,11 +996,12 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     hiddenCards.clear();
   }
 
-  function renderFillButton(ready) {
+  function renderFillButton(ready, missingLineup = false) {
     const busy = Boolean(activeFill || navigating || queuedFillUntil);
     const { fillButton } = panel;
     fillButton.disabled = busy || !ready;
-    const label = busy ? "处理中" : ready ? "一键填入" : "预测尚未开始";
+    const unavailable = missingLineup ? "对阵尚未更新" : "预测尚未开始";
+    const label = busy ? "处理中" : ready ? "一键填入" : unavailable;
     if (fillButton.lastElementChild.textContent !== label) fillButton.lastElementChild.textContent = label;
   }
 
@@ -1012,7 +1020,8 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     }
 
     const now = Date.now();
-    if (match && match.date !== japanDate.format(now)) match = null;
+    const today = japanDate.format(now);
+    if (match && match.date !== today) match = null;
     if (!activeFill && !waiting && now - lastRequest >= 60000) {
       waiting = true;
       lastRequest = now;
@@ -1031,12 +1040,14 @@ function mlchStartCardHelper(window, requestMatchData, version) {
         queuedFillUntil = 0;
         fillTables(tables);
       }
-    } else {
-      checkOutsideSchedule();
+    } else if (wideLayout.matches) {
+      checkOutsideSchedule(today);
     }
     if (predictionPage || hiddenCards.size) filterModal(view);
 
-    renderFillButton(predictionPage ? tables.length > 0 : canFillFromHere());
+    const lineups = predictionPage ? view.tables.filter(isTableOpen).map(officialTable) : scheduledLineups(today);
+    const ready = predictionPage ? tables.length > 0 : lineups.some(data => canRank(data));
+    renderFillButton(ready, lineups.length > 0 && !lineups.some(hasLineup));
     if (wideLayout.matches && document.body) {
       renderPanel();
       if (!sidebar.isConnected) document.body.append(sidebar);
