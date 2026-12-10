@@ -23,6 +23,11 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
     #__nuxt { height: 900px }
     .parent-fit-top { top: 0; left: 0; right: 0 }
     .fixed, .m--popup-base, .o--nav-bar { position: fixed; left: 0; right: 0 }
+    .absolute { position: absolute }
+    .parent-fit { inset: 0 }
+    .parent-fit-bottom { bottom: 0; left: 0; right: 0 }
+    .a-video[data-v-test] { object-fit: cover }
+    .animation-actions { box-sizing: border-box; padding: 20px; text-align: right }
     .account-row { display: flex; justify-content: space-between; padding: 0 10px }
     .account-name { width: 130px }
     .account-wallet { width: 135px }
@@ -32,7 +37,12 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
       <div id="__nuxt"><header class="e2e--layout-header parent-fit-top fixed">
         <div class="account-row"><span class="account-name">Account</span><span class="account-wallet">Wallet</span></div>
       </header><nav class="o--nav-bar"></nav>
-        <div class="mvp-select-collapsed-wrapper"></div></div>
+        <div class="mvp-select-collapsed-wrapper"></div>
+        <div class="absolute parent-fit">
+          <video class="a-video absolute parent-fit e2e--animation-video" data-v-test style="width: 100%; height: 100%"></video>
+          <div class="fixed parent-fit-bottom animation-actions"><button>Skip</button></div>
+        </div>
+      </div>
       <div id="teleports"><div class="m--popup-base"></div></div>
     </div>
     ${state === "open" ? '<aside class="mlch-sidebar"><div class="mlch-panel-stack"><section class="mlch-panel">' +
@@ -97,10 +107,18 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
         });
         const shareActions = rect(".mlch-share-actions");
         const collapsed = doc.querySelector(".mlch-sidebar[data-mlch-collapsed]");
+        const video = doc.querySelector(".e2e--animation-video");
+        const skip = doc.querySelector(".animation-actions button");
+        const skipBounds = skip.getBoundingClientRect();
         resolve({ width: doc.documentElement.clientWidth, phone: rect("#mlch-phone"),
           sidebar: rect(".mlch-sidebar"), fixed: [rect(".e2e--layout-header"), rect(".o--nav-bar"),
             rect(".m--popup-base")], reopen: rect(".mvp-select-collapsed-wrapper"), decoration, meta, author, settings,
           wallet: rect(".account-wallet"), panelHeights, shareActions, scrolls, footers, version, featureGap, descriptionLineHeight,
+          video: video.getBoundingClientRect().toJSON(),
+          videoFit: frame.contentWindow.getComputedStyle(video).objectFit,
+          skip: skipBounds.toJSON(),
+          skipClickable: doc.elementFromPoint(skipBounds.left + skipBounds.width / 2,
+            skipBounds.top + skipBounds.height / 2) === skip,
           collapsedOverflow: collapsed && frame.contentWindow.getComputedStyle(collapsed).overflow });
       };
       frame.srcdoc = pages[sidebar];
@@ -123,7 +141,8 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
     assert.equal(results.length, scenarios.length);
     for (const [index, result] of results.entries()) {
       const { width, phone, sidebar, fixed, reopen, decoration, meta, author, settings, wallet, panelHeights,
-        shareActions, scrolls, footers, version, featureGap, descriptionLineHeight, collapsedOverflow } = result;
+        shareActions, scrolls, footers, version, featureGap, descriptionLineHeight, collapsedOverflow,
+        video, videoFit, skip, skipClickable } = result;
       const [viewport, state, height = 480] = scenarios[index];
       const showSidebar = viewport >= 900 && state !== "none";
       assert.equal(Boolean(sidebar?.width), showSidebar);
@@ -162,6 +181,14 @@ test("the phone stays centered and the assistant fits its content", { skip: !chr
           `Fixed element ends at ${item.right}px, expected ${phone.right}px at ${viewport}px`);
       }
       assert.ok(Math.abs(wallet.right - phone.right + 10) <= 1);
+      assert.ok(Math.abs(video.left - phone.left) <= 1 && Math.abs(video.right - phone.right) <= 1,
+        `Draw video bounds ${video.left}–${video.right} exceed the phone column at ${viewport}px`);
+      assert.equal(video.top, 0);
+      assert.equal(video.bottom, height);
+      assert.equal(videoFit, "contain");
+      assert.ok(Math.abs(skip.right - (phone.right - 20)) <= 1);
+      assert.equal(skip.bottom, height - 20);
+      assert.ok(skipClickable, `Skip button is clipped at ${viewport}px`);
       assert.ok(Math.abs(reopen.right - phone.right + 10) <= 1,
         `Reopen control ends at ${reopen.right}px, expected ${phone.right - 10}px at ${viewport}px`);
     }

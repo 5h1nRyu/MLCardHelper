@@ -69,6 +69,23 @@
   height: 100dvh;
 }
 
+/* The draw video fills its overlay, which otherwise spans the desktop viewport. */
+#mlch-phone .absolute.parent-fit:has(> video.e2e--animation-video) {
+  position: fixed;
+  inset: 0 auto 0 var(--mlch-phone-left);
+  width: var(--mlch-phone-width);
+  max-width: 100%;
+}
+
+#mlch-phone video.e2e--animation-video {
+  object-fit: contain;
+}
+
+#mlch-phone video.e2e--animation-video + .fixed.parent-fit-bottom {
+  position: absolute;
+  inset-inline: 0;
+}
+
 #__nuxt .custom--m-fixed-container.has-navbar {
   bottom: 80px !important;
 }
