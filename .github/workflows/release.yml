@@ -39,7 +39,7 @@ jobs:
             args+=("--tag=$tag")
           fi
           node scripts/build.mjs "${args[@]}"
-          unzip -t dist/MLCardHelper-extension.zip
+          unzip -t dist/MLPick-extension.zip
           printf 'release_tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
       - name: Verify the release files
         env:
@@ -47,7 +47,7 @@ jobs:
         run: node --test
       - uses: actions/upload-artifact@v6
         with:
-          name: MLCardHelper
+          name: MLPick
           path: dist/
           if-no-files-found: error
           overwrite: true
@@ -59,11 +59,14 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: mlcardhelper-release-${{ needs.build.outputs.release_tag }}
+      group: mlpick-release-${{ needs.build.outputs.release_tag }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: MLCardHelper
+          name: MLPick
           path: dist
       - name: Publish both editions to GitHub Releases
         env:
@@ -83,12 +86,17 @@ jobs:
           fi
           if info="$(gh release view "$tag" --json isDraft,assets)"; then
             if jq -e '.isDraft == false' <<< "$info" >/dev/null; then
-              jq -e '[.assets[].name] | contains(["MLCardHelper-extension.zip", "MLCardHelper.meta.js", "MLCardHelper.user.js"])' <<< "$info"
+              jq -e '[.assets[].name] | contains(["MLPick-extension.zip", "MLPick.meta.js", "MLPick.user.js"])' <<< "$info"
               exit
             fi
           else
-            gh release create "$tag" "${target[@]}" --generate-notes --draft
+            notes=(--generate-notes)
+            notes_file=".github/release-notes/$tag.md"
+            if [[ -f "$notes_file" ]]; then
+              notes=(--title "MLPick $tag" --notes-file "$notes_file")
+            fi
+            gh release create "$tag" "${target[@]}" "${notes[@]}" --draft
           fi
           gh release upload "$tag" --clobber \
-            dist/MLCardHelper-extension.zip dist/MLCardHelper.meta.js dist/MLCardHelper.user.js
+            dist/MLPick-extension.zip dist/MLPick.meta.js dist/MLPick.user.js
           gh release edit "$tag" --draft=false --latest

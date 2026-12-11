@@ -10,7 +10,7 @@ function isOrical(url) {
 chrome.action.onClicked.addListener(tab => {
   if (isOrical(tab.url)) return;
   return chrome.tabs.create({ url: predictionUrl }).catch(error => {
-    console.error("MLCardHelper 打开预测页失败", error);
+    console.error("MLPick 打开预测页失败", error);
   });
 });
 

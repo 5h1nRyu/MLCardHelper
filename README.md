@@ -1,6 +1,8 @@
-# MLCardHelper · ORICAL 预测助手
+# MLPick · M.League 预测助手
 
 在桌面浏览器里辅助完成 M.LEAGUE 官方卡牌的着顺预测。支持 Chrome、Edge 扩展版和 Tampermonkey 油猴版，任选一种安装。
+
+> **从旧版迁移**　MLCardHelper 已更名为 MLPick。旧版 `v0.8.x` 已停止维护，无法自动升级到 MLPick。请先停用或移除旧版，再按下方步骤安装 MLPick。
 
 ## 实际效果截图
 
@@ -22,13 +24,13 @@
 
 **浏览器扩展版**
 
-1. [下载扩展 ZIP](https://github.com/5h1nRyu/MLCardHelper/releases/latest/download/MLCardHelper-extension.zip) 并解压。
+1. [下载扩展 ZIP](https://github.com/5h1nRyu/MLPick/releases/latest/download/MLPick-extension.zip) 并解压。
 2. 打开 `chrome://extensions` 或 `edge://extensions`，开启「开发者模式」，点击「加载已解压的扩展程序」，选择含 `manifest.json` 的文件夹。
 
 **油猴版**
 
 1. 安装 Tampermonkey，开启「允许用户脚本」。如果浏览器没有这一开关，请在扩展管理页开启「开发者模式」。
-2. [安装 MLCardHelper 油猴脚本](https://github.com/5h1nRyu/MLCardHelper/releases/latest/download/MLCardHelper.user.js)。如果浏览器下载了脚本文件，可在 Tampermonkey 管理面板中导入。
+2. [安装 MLPick 油猴脚本](https://github.com/5h1nRyu/MLPick/releases/latest/download/MLPick.user.js)。如果浏览器下载了脚本文件，可在 Tampermonkey 管理面板中导入。
 
 扩展版会自动为 ORICAL 切换手机模式。如果油猴版遇到桌面访问限制，按 `F12`，再按 `Ctrl+Shift+M` 开启设备模拟，选择 Android 手机后刷新。若要同时使用右侧助手，可添加宽度为 1000 CSS 像素的自定义设备，类型设为 Mobile，User-Agent 使用 Android 手机版。
 

@@ -309,7 +309,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     rosterRequest ??= readRoster(personApi).then(people => {
       rosterPeople = people;
     }, error => {
-      console.debug("MLCardHelper", error);
+      console.debug("MLPick", error);
     }).finally(queueRefresh);
     return rosterRequest;
   }
@@ -449,7 +449,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
         try {
           await fill(context, job.signal, options);
         } catch (error) {
-          if (!job.signal.aborted) console.debug("MLCardHelper", error);
+          if (!job.signal.aborted) console.debug("MLPick", error);
         }
       }
     } finally {
@@ -937,7 +937,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
       }
       rectangle(60, canvas.height - 75, 1480, 2, "#3c5746");
       ctx.textAlign = "right";
-      text("MLCardHelper", 1540, canvas.height - 33, 25, "#b7c8bd", 550);
+      text("MLPick", 1540, canvas.height - 33, 25, "#b7c8bd", 550);
       return await new Promise((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("分享图生成失败")), "image/png");
       });
@@ -950,7 +950,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     if (!shareImageUrl) return;
     const link = document.createElement("a");
     link.href = shareImageUrl;
-    link.download = "MLCardHelper-" + japanDate.format(new Date()) + ".png";
+    link.download = "MLPick-" + japanDate.format(new Date()) + ".png";
     link.click();
   }
 

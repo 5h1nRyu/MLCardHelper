@@ -6,8 +6,8 @@ import { runInNewContext } from "node:vm";
 import { makeMatchData, matchDate } from "../official.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
-const script = read("dist/MLCardHelper.user.js");
-const metadata = read("dist/MLCardHelper.meta.js");
+const script = read("dist/MLPick.user.js");
+const metadata = read("dist/MLPick.meta.js");
 const manifest = JSON.parse(read("manifest.json"));
 const now = new Date().toISOString();
 const nameList = ["内川幸太郎", "滝沢和典", "佐々木寿人", "伊達朱里紗"];
@@ -239,13 +239,18 @@ function fixture({
   };
 }
 
-test("generated userscript and update metadata use the same extension version", () => {
+test("generated userscript and update metadata use the same name and version as the extension", () => {
   assert.ok(script.startsWith(metadata));
   assert.match(metadata, /^\/\/ @version\s+(\d+\.\d+\.\d+)$/m);
   assert.equal(metadata.match(/^\/\/ @version\s+(\S+)$/m)[1], manifest.version);
-  const release = "https://github.com/5h1nRyu/MLCardHelper/releases/latest/download/";
-  assert.equal(metadata.match(/^\/\/ @updateURL\s+(\S+)$/m)[1], release + "MLCardHelper.meta.js");
-  assert.equal(metadata.match(/^\/\/ @downloadURL\s+(\S+)$/m)[1], release + "MLCardHelper.user.js");
+  const repository = "https://github.com/5h1nRyu/MLPick";
+  const release = repository + "/releases/latest/download/";
+  assert.equal(manifest.name, "MLPick");
+  assert.equal(metadata.match(/^\/\/ @name\s+(\S+)$/m)[1], manifest.name);
+  assert.equal(metadata.match(/^\/\/ @namespace\s+(\S+)$/m)[1], repository);
+  assert.equal(metadata.match(/^\/\/ @homepageURL\s+(\S+)$/m)[1], repository);
+  assert.equal(metadata.match(/^\/\/ @updateURL\s+(\S+)$/m)[1], release + "MLPick.meta.js");
+  assert.equal(metadata.match(/^\/\/ @downloadURL\s+(\S+)$/m)[1], release + "MLPick.user.js");
   assert.match(metadata, /^\/\/ @connect\s+m-league\.jp$/m);
   assert.match(metadata, /^\/\/ @license\s+MIT$/m);
   assert.ok(script.includes(read("LICENSE").trimEnd()));

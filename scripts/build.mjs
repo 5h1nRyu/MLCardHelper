@@ -5,14 +5,16 @@ import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
 const read = path => readFile(new URL(path, root), "utf8");
-const repository = "https://github.com/5h1nRyu/MLCardHelper";
+const repository = "https://github.com/5h1nRyu/MLPick";
 const releaseAssets = repository + "/releases/latest/download/";
 const [manifestText, phoneIdentity, phoneLayout, officialModule, orical, css, userscript, license] =
   await Promise.all([
     "manifest.json", "phone-identity.js", "phone-layout.js", "official.mjs",
     "orical.js", "orical.css", "userscript/start.js", "LICENSE"
   ].map(read));
-const { version } = JSON.parse(manifestText);
+const { name, version } = JSON.parse(manifestText);
+const userscriptFile = name + ".user.js";
+const metadataFile = name + ".meta.js";
 const args = process.argv.slice(2);
 const tag = args.find(arg => arg.startsWith("--tag="))?.slice(6);
 if (tag !== undefined && tag !== "v" + version) {
@@ -21,7 +23,7 @@ if (tag !== undefined && tag !== "v" + version) {
 
 const metadata = [
   "// ==UserScript==",
-  "// @name         MLCardHelper",
+  "// @name         " + name,
   "// @namespace    " + repository,
   "// @version      " + version,
   "// @description  ORICAL 着顺预测的卡牌筛选、一键填入和长按换位",
@@ -35,8 +37,8 @@ const metadata = [
   "// @grant        GM_xmlhttpRequest",
   "// @connect      m-league.jp",
   "// @homepageURL  " + repository,
-  "// @updateURL    " + releaseAssets + "MLCardHelper.meta.js",
-  "// @downloadURL  " + releaseAssets + "MLCardHelper.user.js",
+  "// @updateURL    " + releaseAssets + metadataFile,
+  "// @downloadURL  " + releaseAssets + userscriptFile,
   "// ==/UserScript==",
   ""
 ].join("\n");
@@ -76,12 +78,12 @@ const bundle = [
   ""
 ].join("\n");
 
-new Script(bundle, { filename: "MLCardHelper.user.js" });
+new Script(bundle, { filename: userscriptFile });
 const dist = new URL("dist/", root);
 await mkdir(dist, { recursive: true });
 await Promise.all([
-  writeFile(new URL("MLCardHelper.meta.js", dist), metadata),
-  writeFile(new URL("MLCardHelper.user.js", dist), bundle)
+  writeFile(new URL(metadataFile, dist), metadata),
+  writeFile(new URL(userscriptFile, dist), bundle)
 ]);
 
 if (args.includes("--extension-zip")) {
@@ -90,7 +92,7 @@ if (args.includes("--extension-zip")) {
     "docs/screenshots/assistant.png", "docs/screenshots/settings.png",
     "phone-layout.js", "official.mjs", "official-bridge.js", "orical.js", "orical-entry.js", "orical.css"
   ];
-  execFileSync("zip", ["-q", "-FS", "dist/MLCardHelper-extension.zip", ...extensionFiles], {
+  execFileSync("zip", ["-q", "-FS", "dist/" + name + "-extension.zip", ...extensionFiles], {
     cwd: fileURLToPath(root)
   });
 }
