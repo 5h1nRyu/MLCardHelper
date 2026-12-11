@@ -438,7 +438,7 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     const job = new AbortController();
     const options = { ...preferences };
     activeFill = job;
-    renderFillButton(false);
+    renderFillButton();
     cancelGesture();
     queueRefresh();
     try {
@@ -479,42 +479,57 @@ function mlchStartCardHelper(window, requestMatchData, version) {
   }
 
   function startFill() {
-    if (!wideLayout.matches || activeFill || navigating) return;
-    if (route.test(location.pathname)) {
-      const tables = readyTables(predictionView());
-      if (tables.length) fillTables(tables);
+    if (!wideLayout.matches || activeFill || queuedFillUntil) return;
+    const predictionPage = route.test(location.pathname);
+    if (!fillAvailability(predictionPage ? predictionView() : null).canStart) return;
+
+    const expires = Date.now() + pendingDuration;
+    queuedFillUntil = expires;
+    navigating = !predictionPage;
+    renderFillButton();
+    setTimeout(queueRefresh, pendingDuration);
+    queueRefresh();
+    if (predictionPage) return;
+
+    const finishNavigation = () => {
+      if (queuedFillUntil !== expires) return;
+      navigating = false;
+      if (!route.test(location.pathname)) queuedFillUntil = 0;
+      queueRefresh();
+    };
+    const router = predictionRouter();
+    if (typeof router?.push === "function") {
+      Promise.resolve().then(() => router.push(predictionPath)).then(finishNavigation, finishNavigation);
       return;
     }
-    if (!scheduledLineups().some(data => canRank(data))) return;
-    const expires = Date.now() + pendingDuration;
-    navigating = true;
-    renderFillButton(false);
+
     try {
       window.sessionStorage.setItem(pendingKey, String(expires));
       location.assign(predictionPath);
     } catch {
-      // Nuxt can carry the pending operation in this document if storage is blocked.
-      navigating = false;
-      const router = predictionRouter();
-      if (!router) {
-        queueRefresh();
-        return;
+      try {
+        window.sessionStorage.removeItem(pendingKey);
+      } catch {
+        // Storage can be blocked by browser settings.
       }
-      queuedFillUntil = expires;
-      setTimeout(queueRefresh, pendingDuration);
-      Promise.resolve().then(() => router.push(predictionPath)).then(queueRefresh, () => {
-        queuedFillUntil = 0;
-        queueRefresh();
-      });
+      finishNavigation();
     }
-    queueRefresh();
   }
 
-  function scheduledLineups(today = japanDate.format(Date.now())) {
-    // ORICAL reports the opening of the first desk as the site's prediction state.
-    if (!isOpen(schedules[0], today)) return [];
+  function fillAvailability(view, today = japanDate.format(Date.now())) {
+    // Before the prediction tables load, use the ORICAL schedule for the same desk checks.
+    const desks = view?.page && !view.page.setupState.isGamblesLoading
+      ? view.tables.filter(table => !table.props.isReadonly && !table.isUnmounted)
+        .map(table => ({ desk: deskOf(table), gamble: table.props.gamble }))
+      : schedules.map((gamble, desk) => ({ desk, gamble }));
     const lineups = match?.date === today ? match.tables : undefined;
-    return schedules.flatMap((gamble, desk) => isOpen(gamble, today) ? [lineups?.[desk]] : []);
+    const openLineups = desks.filter(({ gamble }) => isOpen(gamble, today)).map(({ desk }) => lineups?.[desk]);
+    const ready = openLineups.some(data => canRank(data));
+    return {
+      ready,
+      canStart: ready && !view?.modal && !view?.page?.setupState.isUpserting,
+      missingLineup: openLineups.length > 0 && !openLineups.some(hasLineup)
+    };
   }
 
   function checkOutsideSchedule(date) {
@@ -990,16 +1005,17 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     activeFill?.abort();
     activeFill = undefined;
     queuedFillUntil = 0;
+    navigating = false;
     clearShare();
     sidebar.remove();
     for (const card of hiddenCards) card.removeAttribute("data-mlch-hidden");
     hiddenCards.clear();
   }
 
-  function renderFillButton(ready, missingLineup = false) {
-    const busy = Boolean(activeFill || navigating || queuedFillUntil);
+  function renderFillButton({ ready, canStart, missingLineup } = {}) {
+    const busy = Boolean(activeFill || queuedFillUntil);
     const { fillButton } = panel;
-    fillButton.disabled = busy || !ready;
+    fillButton.disabled = busy || !canStart;
     const unavailable = missingLineup ? "对阵尚未更新" : "预测尚未开始";
     const label = busy ? "处理中" : ready ? "一键填入" : unavailable;
     if (fillButton.lastElementChild.textContent !== label) fillButton.lastElementChild.textContent = label;
@@ -1009,10 +1025,12 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     const predictionPage = route.test(location.pathname);
     if (!predictionPage) {
       if (panelPage === "share") panelPage = "home";
+      if (!navigating) queuedFillUntil = 0;
       cancelGesture();
       activeFill?.abort();
-    } else if (swapMode && !currentSwap()) {
-      endSwap();
+    } else {
+      navigating = false;
+      if (swapMode && !currentSwap()) endSwap();
     }
     if (!cardLayout.matches) {
       disableHelper();
@@ -1033,21 +1051,21 @@ function mlchStartCardHelper(window, requestMatchData, version) {
     }
 
     const view = predictionPage ? predictionView() : { tables: [] };
-    const tables = predictionPage ? readyTables(view) : [];
-    if (queuedFillUntil && queuedFillUntil <= now) queuedFillUntil = 0;
-    if (predictionPage) {
-      if (queuedFillUntil && !activeFill && tables.length) {
+    if (queuedFillUntil && queuedFillUntil <= now) {
+      queuedFillUntil = 0;
+      navigating = false;
+    }
+    if (predictionPage && queuedFillUntil && !activeFill) {
+      const tables = readyTables(view);
+      if (tables.length) {
         queuedFillUntil = 0;
         fillTables(tables);
       }
-    } else if (wideLayout.matches) {
-      checkOutsideSchedule(today);
     }
+    if (!predictionPage && wideLayout.matches) checkOutsideSchedule(today);
     if (predictionPage || hiddenCards.size) filterModal(view);
 
-    const lineups = predictionPage ? view.tables.filter(isTableOpen).map(officialTable) : scheduledLineups(today);
-    const ready = predictionPage ? tables.length > 0 : lineups.some(data => canRank(data));
-    renderFillButton(ready, lineups.length > 0 && !lineups.some(hasLineup));
+    renderFillButton(fillAvailability(view, today));
     if (wideLayout.matches && document.body) {
       renderPanel();
       if (!sidebar.isConnected) document.body.append(sidebar);

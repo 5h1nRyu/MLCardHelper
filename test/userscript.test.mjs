@@ -409,6 +409,76 @@ test("the fill button remains disabled with the processing label until card requ
   assert.equal(site.button().disabled, false);
 });
 
+test("the same assistant waits for the prediction page after in-app navigation", async () => {
+  const session = new Map();
+  const site = await open({ pathname: "/home", desks: ["aTable", "bTable"], session });
+  const { document, pageWindow } = site;
+  const nuxt = document.getElementById("__nuxt");
+  nuxt._vnode.component.setupState.peopleLoaded = false;
+  const navigation = [];
+  nuxt.__vue_app__.config.globalProperties.$router = {
+    async push(path) {
+      navigation.push(path);
+      pageWindow.location.pathname = path;
+    }
+  };
+  const panel = document.querySelector(".mlch-sidebar");
+  const button = site.button();
+  const requests = site.requests.length;
+
+  button.dispatchEvent(new Event("click"));
+  await site.refresh();
+  assert.deepEqual(navigation, ["/mvp/mleague"]);
+  assert.deepEqual(site.navigations, []);
+  assert.equal(session.size, 0);
+  assert.equal(site.label(), "处理中");
+  assert.ok(site.tables.every(({ component }) => component.updated.length === 0));
+
+  nuxt._vnode.component.setupState.peopleLoaded = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await site.refresh();
+  assert.equal(site.button(), button);
+  assert.equal(document.querySelector(".mlch-sidebar"), panel);
+  assert.equal(panel.hasAttribute("data-mlch-collapsed"), false);
+  assert.equal(site.requests.length, requests);
+  assert.ok(site.tables.every(({ component }) => component.updated.length === 1));
+  assert.equal(site.label(), "一键填入");
+});
+
+test("a cancelled navigation discards the queued fill", async () => {
+  const site = await open({ pathname: "/home" });
+  const { document, pageWindow } = site;
+  const config = document.getElementById("__nuxt").__vue_app__.config;
+  config.globalProperties.$router = { async push() {} };
+
+  site.button().dispatchEvent(new Event("click"));
+  await site.refresh();
+  assert.equal(site.label(), "一键填入");
+
+  pageWindow.location.pathname = "/mvp/mleague";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await site.refresh();
+  assert.equal(site.tables[0].component.updated.length, 0);
+});
+
+test("an open B desk enables the same action on both pages with A closed", async () => {
+  for (const pathname of ["/home", "/mvp/mleague"]) {
+    const site = fixture({ pathname, desks: ["aTable", "bTable"] });
+    site.tables[0].component.props.gamble.status = "bet_closed";
+    runInNewContext(script, site.context);
+    site.load();
+    await site.refresh();
+    assert.equal(site.label(), "一键填入", pathname);
+    assert.equal(site.button().disabled, false);
+    if (pathname === "/mvp/mleague") {
+      site.button().dispatchEvent(new Event("click"));
+      await site.refresh();
+      assert.equal(site.tables[0].component.updated.length, 0);
+      assert.equal(site.tables[1].component.updated.length, 1);
+    }
+  }
+});
+
 test("the disabled button distinguishes a closed prediction from missing lineups", async () => {
   for (const pathname of ["/home", "/mvp/mleague"]) {
     for (const { label, ...blocked } of [
